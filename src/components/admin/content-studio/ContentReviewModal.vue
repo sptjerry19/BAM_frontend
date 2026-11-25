@@ -24,17 +24,25 @@ const CHECK_LABELS = {
   asset_rights: 'Quyền dùng ảnh',
   duplicate: 'Trùng tiêu đề',
   review_flag: 'AI đề nghị xem lại',
+  script: 'Thiếu lời bình',
+  video_source: 'Thiếu video nguồn',
+  video_format: 'Định dạng video',
+  original_audio: 'Âm thanh gốc không được phép',
+  voice_timing: 'Giọng đọc bị trễ',
+  voice_cut: 'Giọng đọc bị cắt',
+  transcript_confidence: 'Nghe lời gốc không chắc',
 }
 const APPROVE_BLOCKERS = {
   not_in_review: null, // nothing to approve in this status: say nothing
   mock_content: 'Bài thử do AI giả lập tạo ra, không thể duyệt.',
-  no_render: 'Chưa có bộ ảnh hoàn chỉnh nên chưa thể duyệt.',
+  no_render: 'Chưa dựng xong ảnh hoặc video nên chưa thể duyệt.',
   blocking_findings: 'Có lỗi không được phép bỏ qua. Cần sửa hoặc hủy bài.',
 }
 
 const data = ref(null)
 const images = ref([]) // [{ index, url }]
 const imageError = ref('')
+const videoUrl = ref('')
 const error = ref('')
 const notice = ref('')
 const busy = ref(false)
@@ -46,15 +54,22 @@ let latest = 0
 
 const item = computed(() => data.value?.item)
 const findings = computed(() => data.value?.qa.checks.filter((c) => !c.passed) ?? [])
-const imagesComplete = computed(() => !!data.value && images.value.length === data.value.render.images.length && !imageError.value)
-// a reviewer must have seen every slide, and say why when something is flagged
+const isVideo = computed(() => data.value?.render.type === 'video')
+const mediaComplete = computed(() => {
+  if (!data.value || imageError.value) return false
+  return isVideo.value ? videoUrl.value !== '' : images.value.length === data.value.render.images.length
+})
+// a reviewer must have the slides or the video in front of them, and say why when something is flagged
 const canApprove = computed(
-  () => !busy.value && imagesComplete.value && (findings.value.length === 0 || reason.value.trim() !== ''),
+  () => !busy.value && mediaComplete.value && (findings.value.length === 0 || reason.value.trim() !== ''),
 )
+const seconds = (v) => `${Number(v).toFixed(1)}s`
 
-function releaseImages() {
+function releaseMedia() {
   images.value.forEach((i) => URL.revokeObjectURL(i.url))
   images.value = []
+  if (videoUrl.value) URL.revokeObjectURL(videoUrl.value)
+  videoUrl.value = ''
 }
 
 async function load() {
@@ -62,10 +77,19 @@ async function load() {
   try {
     const review = (await contentStudio.review(props.itemId)).data
     if (request !== latest) return
-    releaseImages()
+    releaseMedia()
     imageError.value = ''
     data.value = review
-    // images need the admin token, so they are fetched and shown from memory
+    // media needs the admin token, so it is fetched and shown from memory
+    if (review.render.video) {
+      try {
+        const blob = await contentStudio.video(props.itemId)
+        if (request === latest) videoUrl.value = URL.createObjectURL(blob)
+      } catch {
+        if (request === latest) imageError.value = 'Không tải được video. Hãy thử tải lại.'
+      }
+      return
+    }
     const loaded = await Promise.allSettled(
       review.render.images.map(async (index) => ({ index, blob: await contentStudio.slide(props.itemId, index) })),
     )
@@ -131,7 +155,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   latest++ // ignore anything still loading
-  releaseImages()
+  releaseMedia()
   window.removeEventListener('keydown', onKey)
 })
 </script>
@@ -170,8 +194,13 @@ onUnmounted(() => {
           </div>
           <p v-if="item.blocked_reason" class="mt-2" style="color: var(--text-2)">{{ item.blocked_reason }}</p>
 
-          <!-- Slides -->
-          <p v-if="!data.render.images.length" class="mt-4" style="color: var(--text-2)">Chưa có ảnh nào được dựng.</p>
+          <!-- Video or slides -->
+          <template v-if="isVideo">
+            <p v-if="!data.render.video" class="mt-4" style="color: var(--text-2)">Chưa có video nào được dựng.</p>
+            <video v-else-if="videoUrl" :src="videoUrl" controls playsinline class="mt-4 mx-auto rounded-lg max-h-[60dvh]" />
+            <p v-else-if="!imageError" class="mt-4" style="color: var(--text-3)">Đang tải video…</p>
+          </template>
+          <p v-else-if="!data.render.images.length" class="mt-4" style="color: var(--text-2)">Chưa có ảnh nào được dựng.</p>
           <div v-else class="mt-4 flex gap-3 overflow-x-auto pb-2">
             <a v-for="img in images" :key="img.index" :href="img.url" target="_blank" rel="noopener" class="shrink-0">
               <img :src="img.url" :alt="`Slide ${img.index}`" class="rounded-lg h-72" style="aspect-ratio: 9 / 16" />
@@ -181,7 +210,17 @@ onUnmounted(() => {
             {{ imageError }} <button type="button" class="btn-text" @click="load">Tải lại</button>
           </p>
 
-          <details class="mt-3">
+          <details v-if="isVideo" class="mt-3">
+            <summary class="cursor-pointer font-semibold">Lời bình theo thời gian</summary>
+            <ol class="mt-2 space-y-1 list-decimal pl-5">
+              <li v-for="(line, i) in data.segments" :key="i">
+                <span class="mono" style="color: var(--text-3)">{{ seconds(line.start) }} – {{ seconds(line.end) }}</span>
+                <span class="ml-2">{{ line.text }}</span>
+              </li>
+            </ol>
+          </details>
+
+          <details v-else class="mt-3">
             <summary class="cursor-pointer font-semibold">Chữ trên slide</summary>
             <ol class="mt-2 space-y-2 list-decimal pl-5">
               <li v-for="(slide, i) in data.slides" :key="i">

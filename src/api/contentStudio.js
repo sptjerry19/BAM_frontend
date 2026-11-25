@@ -15,6 +15,7 @@ export const contentStudio = {
   calendar: (params) => api.get(`${BASE}/calendar`, { params }).then(unwrap),
   review: (id) => api.get(`${BASE}/contents/${id}/review`).then(unwrap),
   slide: (id, index) => api.get(`${BASE}/contents/${id}/slides/${index}`, { responseType: 'blob' }).then((r) => r.data),
+  video: (id) => api.get(`${BASE}/contents/${id}/video`, { responseType: 'blob' }).then((r) => r.data),
   approve: (id, body) => api.post(`${BASE}/contents/${id}/approve`, body).then(withMessage),
   retry: (id) => api.post(`${BASE}/contents/${id}/retry`).then(withMessage),
   cancel: (id, body) => api.post(`${BASE}/contents/${id}/cancel`, body).then(withMessage),
