@@ -18,6 +18,8 @@ const navItems = [
   { name: 'admin-dashboard', label: 'Tổng quan', icon: 'chart' },
   { name: 'admin-courts', label: 'Quản lý sân', icon: 'court' },
   { name: 'admin-products', label: 'Sản phẩm', icon: 'bag' },
+  { name: 'admin-orders', label: 'Đơn hàng', icon: 'bag' },
+  { name: 'admin-promotions', label: 'Khuyến mãi', icon: 'chart' },
   { name: 'admin-members', label: 'Thành viên', icon: 'user' },
   { name: 'admin-news', label: 'Tin tức', icon: 'news' },
   { name: 'admin-social-reports', label: 'Báo cáo cộng đồng', icon: 'user' },

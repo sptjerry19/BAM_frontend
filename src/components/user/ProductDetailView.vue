@@ -152,7 +152,7 @@ async function submitReview() {
 }
 
 function onAddToCart() {
-  if (!product.value || product.value.stock === 0) return
+  if (!product.value || (product.value.available_stock ?? product.value.stock) === 0) return
   addToCart(product.value.id)
   justAdded.value = true
   setTimeout(() => {
@@ -284,17 +284,17 @@ onMounted(() => loadProduct(route.params.id))
           </span>
         </p>
 
-        <p v-if="product.stock === 0" class="pdp__stock is-out">Tạm hết hàng</p>
-        <p v-else-if="product.stock <= 5" class="pdp__stock">Chỉ còn {{ product.stock }} sản phẩm</p>
+        <p v-if="(product.available_stock ?? product.stock) === 0" class="pdp__stock is-out">Tạm hết hàng</p>
+        <p v-else-if="(product.available_stock ?? product.stock) <= 5" class="pdp__stock">Chỉ còn {{ (product.available_stock ?? product.stock) }} sản phẩm</p>
 
         <button
           type="button"
           class="btn-primary pdp__cta"
-          :disabled="product.stock === 0"
+          :disabled="(product.available_stock ?? product.stock) === 0"
           @click="onAddToCart"
         >
           {{
-            product.stock === 0
+            (product.available_stock ?? product.stock) === 0
               ? 'Hết hàng'
               : justAdded
                 ? 'Đã thêm vào giỏ'
@@ -343,7 +343,7 @@ onMounted(() => loadProduct(route.params.id))
                 <li>
                   <span>Danh mục</span>{{ categoryLabels[product.category] || product.category }}
                 </li>
-                <li><span>Tồn kho</span>{{ product.stock }} sản phẩm</li>
+                <li><span>Tồn kho</span>{{ (product.available_stock ?? product.stock) }} sản phẩm</li>
               </ul>
             </div>
           </div>
