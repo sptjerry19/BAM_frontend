@@ -19,6 +19,7 @@ const route = useRoute()
 const router = useRouter()
 
 const draft = ref(readBookingDraft())
+const requestKey = crypto.randomUUID()
 const submitting = ref(false)
 const submitError = ref('')
 const booked = ref(false)
@@ -78,6 +79,8 @@ async function submit() {
   try {
     result.value = await createBooking({
       court_id: draft.value.court_id,
+      request_key: requestKey,
+      expected_total: draft.value.total_price,
       booking_date: draft.value.booking_date,
       slots: draft.value.slots.map((s) => ({
         court_number: s.court_number,
@@ -115,14 +118,16 @@ async function submit() {
     >
       <Icon name="check" :size="28" />
     </motion.span>
-    <h1 class="page-title mt-6">Đã giữ sân</h1>
+    <h1 class="page-title mt-6">Đã xác nhận lịch sân</h1>
     <p class="lede mt-3">
       {{ draft.court_name || result?.court?.name }} · {{ selectedRange }}
     </p>
     <p class="mt-2 text-[14px]" style="color: var(--text-2)">
       {{ bookingPaymentLabel(result?.payment_method || form.payment_method) }}.
       Tổng {{ formatCurrency(result?.total_price || draft.total_price) }}.
+      Chưa thu tiền.
     </p>
+    <RouterLink :to="'/my-bookings/' + result.id" class="btn-primary mt-8 inline-block px-6 py-3 rounded-2xl">Xem lịch vừa đặt</RouterLink>
     <button
       type="button"
       class="btn-primary mt-8 px-6 py-3 rounded-2xl text-[14px]"

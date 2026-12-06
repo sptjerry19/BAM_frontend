@@ -574,6 +574,7 @@ onUnmounted(() => {
             </li>
             <li><RouterLink :to="{ name: 'equipment' }">{{ t('footer.equipment') }}</RouterLink></li>
             <li><RouterLink to="/orders">{{ t('footer.orders') }}</RouterLink></li>
+            <li><RouterLink to="/my-bookings">Lịch của tôi</RouterLink></li>
           </ul>
         </nav>
         <nav :aria-label="t('footer.community')">
