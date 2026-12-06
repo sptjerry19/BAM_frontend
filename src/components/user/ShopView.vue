@@ -357,7 +357,7 @@ function discountPct(p) {
               />
               <span v-if="discountPct(p) > 0" class="plp__badge">−{{ discountPct(p) }}%</span>
               <span v-else-if="p.featured" class="plp__badge plp__badge--soft">Bán chạy</span>
-              <span v-if="p.stock === 0" class="plp__oos">Tạm hết hàng</span>
+              <span v-if="(p.available_stock ?? p.stock) === 0" class="plp__oos">Tạm hết hàng</span>
             </button>
 
             <button
@@ -391,11 +391,11 @@ function discountPct(p) {
               <button
                 type="button"
                 class="plp__add"
-                :disabled="p.stock === 0"
+                :disabled="(p.available_stock ?? p.stock) === 0"
                 @click="addToCart(p.id)"
               >
                 {{
-                  p.stock === 0
+                  (p.available_stock ?? p.stock) === 0
                     ? 'Hết hàng'
                     : addedId === p.id
                       ? 'Đã thêm'
