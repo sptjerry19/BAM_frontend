@@ -38,12 +38,19 @@ import ContentStudioDashboard from '../components/admin/content-studio/ContentSt
 import LoginView from '../components/auth/LoginView.vue'
 import RegisterView from '../components/auth/RegisterView.vue'
 import ForgotPasswordView from '../components/auth/ForgotPasswordView.vue'
+import ResetPasswordView from '../components/auth/ResetPasswordView.vue'
 import NotFoundView from '../components/common/NotFoundView.vue'
 import TourAssetStudio from '../components/games/tour/TourAssetStudio.vue'
 import CrLobbyView from '../components/games/cr/CrLobbyView.vue'
 import CrRoomView from '../components/games/cr/CrRoomView.vue'
 
 const routes = [
+  {
+    path: '/reset-password',
+    name: 'reset-password',
+    component: ResetPasswordView,
+    meta: { title: 'Đặt lại mật khẩu' },
+  },
   {
     path: '/login',
     name: 'login',

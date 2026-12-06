@@ -33,6 +33,9 @@ async function onSubmit() {
 
 <template>
   <AuthShell title="Đăng nhập" subtitle="Chào mừng trở lại câu lạc bộ">
+    <p v-if="['password-changed', 'password-reset'].includes(route.query.reason)" role="status" class="text-sm mb-4" style="color: var(--accent)">
+      Mật khẩu đã được cập nhật. Vui lòng đăng nhập lại trên các thiết bị.
+    </p>
     <form class="space-y-4" @submit.prevent="onSubmit">
       <FormField v-model="email" label="Email" type="email" placeholder="you@email.com" />
       <FormField v-model="password" label="Mật khẩu" type="password" placeholder="••••••••" />
