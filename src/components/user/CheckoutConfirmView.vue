@@ -136,9 +136,7 @@ async function placeOrder() {
   submitting.value = true
   submitError.value = ''
   try {
-    const memberId = user.value?.member_id || user.value?.member?.id || user.value?.id || null
     orderResult.value = await createOrder({
-      ...(memberId ? { member_id: String(memberId) } : {}),
       customer_name: checkout.value.name,
       customer_phone: checkout.value.phone,
       customer_email: checkout.value.email,
