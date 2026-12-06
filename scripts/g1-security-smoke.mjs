@@ -42,6 +42,9 @@ try {
     await context.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort())
     const page = await context.newPage()
     page.on('pageerror', () => report.pageErrors.push(`${size}: uncaught JavaScript error`))
+    page.on('console', message => {
+      if (/token=/.test(message.text())) report.pageErrors.push(`${size}: credential leaked in browser console`)
+    })
     let link
     await check(`${size}: forgot form sends email and shows neutral status`, async () => {
       await page.goto(`${web}/forgot-password`)

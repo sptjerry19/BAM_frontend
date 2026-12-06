@@ -240,6 +240,9 @@ const router = createRouter({
   history: createWebHistory(),
   routes,
   scrollBehavior(to, from, savedPosition) {
+    // Reset credentials are not element anchors. Passing them to the selector
+    // resolver can include the secret fragment in development console warnings.
+    if (to.name === 'reset-password') return { top: 0 }
     if (savedPosition) return savedPosition
     if (to.hash) return { el: to.hash, behavior: 'smooth' }
     return { top: 0 }
