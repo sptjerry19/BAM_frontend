@@ -10,7 +10,8 @@
     "smoke:g0": "node scripts/g0-smoke.mjs",
     "smoke:layout": "node scripts/g0-layout-regression.mjs",
     "smoke:g1": "node scripts/g1-security-smoke.mjs",
-    "smoke:g2": "node scripts/g2-order-smoke.mjs"
+    "smoke:g2": "node scripts/g2-order-smoke.mjs",
+    "smoke:header": "node scripts/g2-header-regression.mjs"
   },
   "dependencies": {
     "@tiptap/extension-image": "^3.30.1",

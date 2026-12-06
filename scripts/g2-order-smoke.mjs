@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { captureEvidence } from './evidence-screenshot.mjs'
 const runId = Date.now()
+let productId
 const web = 'http://127.0.0.1:15173',
   api = 'http://127.0.0.1:18080'
 assert.equal((await fetch(`${api}/__g2`).then((r) => r.json())).fixture, 'g2')
@@ -87,20 +89,23 @@ async function login(p, email) {
 }
 async function checkout(p, name) {
   await p.goto(`${web}/shop`)
-  await p.evaluate((name) => {
-    localStorage.setItem('jb_cart', JSON.stringify([{ productId: 1, qty: 1 }]))
-    sessionStorage.setItem(
-      'jb_checkout',
-      JSON.stringify({
-        name,
-        phone: '0900000000',
-        email: 'g2-ui@example.test',
-        address: 'Synthetic fixture address',
-        payment_method: 'cod',
-      }),
-    )
-    sessionStorage.setItem('jb_intro_seen', '1')
-  }, name)
+  await p.evaluate(
+    ({ name, productId }) => {
+      localStorage.setItem('jb_cart', JSON.stringify([{ productId, qty: 1 }]))
+      sessionStorage.setItem(
+        'jb_checkout',
+        JSON.stringify({
+          name,
+          phone: '0900000000',
+          email: 'g2-ui@example.test',
+          address: 'Synthetic fixture address',
+          payment_method: 'cod',
+        }),
+      )
+      sessionStorage.setItem('jb_intro_seen', '1')
+    },
+    { name, productId },
+  )
   await p.goto(`${web}/checkout/confirm`)
   await p.getByTestId('quote-total').waitFor()
 }
@@ -111,9 +116,43 @@ async function layout(p, path) {
     ),
     true,
   )
-  await p.screenshot({ path: `${output}/${path}.png`, fullPage: true })
+  await captureEvidence(p, `${output}/${path}.png`)
+  if (path.endsWith('-checkout')) {
+    await p.getByTestId('quote-total').evaluate((el) => {
+      const totals = el.closest('dl')
+      const headerHeight =
+        document.querySelector('.top-nav')?.getBoundingClientRect().height || 0
+      window.scrollBy({
+        top: totals.getBoundingClientRect().top - headerHeight - 16,
+        behavior: 'instant',
+      })
+    })
+    await captureEvidence(p, `${output}/${path}-summary.png`, {
+      scrollTop: false,
+    })
+  }
 }
 try {
+  // A fresh synthetic SKU keeps repeated acceptance runs independent of holds
+  // and sales created by earlier runs; inventory is never reset behind ledgers.
+  const fixtureLogin = await request('/login', {
+    email: 'admin@g0.example.test',
+    password: 'g0-fixture-password',
+  })
+  assert.equal(fixtureLogin.status, 200)
+  const fixtureProduct = await request(
+    '/products',
+    {
+      name: 'Vợt kiểm thử G2',
+      brand: 'G2',
+      category: 'racket',
+      price: 500000,
+      stock: 10,
+    },
+    fixtureLogin.body.data.access_token,
+  )
+  assert.equal(fixtureProduct.status, 201)
+  productId = fixtureProduct.body.data.id
   for (const [size, viewport] of [
     ['desktop', { width: 1440, height: 1000 }],
     ['mobile', { width: 390, height: 844 }],
@@ -285,7 +324,10 @@ try {
             .getByRole('button', { name: 'Lưu trạng thái', exact: true })
             .waitFor({ state: status === 'delivered' ? 'hidden' : 'visible' })
         }
-        await a.getByText('Đã giao / Đã thu tiền', { exact: true }).waitFor()
+        await a
+          .locator('article')
+          .getByText('Đã giao / Đã thu tiền', { exact: true })
+          .waitFor()
         await layout(a, `${size}-admin-order`)
       },
     )
