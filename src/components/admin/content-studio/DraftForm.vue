@@ -17,7 +17,7 @@ const form = reactive({
   hashtags: (draft?.item.hashtags ?? []).join(' '),
   brief: '', proposed: '', clip_start: 0, clip_end: '', mock: false,
   source_ids: '', product_ids: '',
-  slides: draft?.slides.length ? draft.slides.map(({ heading, body }) => ({ heading, body })) : [newSlide(), newSlide(), newSlide()],
+  slides: draft?.slides.length ? draft.slides.map(({ heading, body }) => ({ heading, body })) : Array.from({ length: 4 }, newSlide),
   segments: draft?.segments.map(({ start, end, text }) => ({ start, end, text })) ?? [],
 })
 const busy = ref(false)
@@ -129,14 +129,14 @@ async function save() {
         <fieldset v-for="(slide, index) in form.slides" :key="index" class="rounded-lg border border-current/15 p-3 space-y-2">
           <legend class="px-1">Slide {{ index + 1 }}</legend>
           <label class="block">Tiêu đề slide
-            <input v-model="slide.heading" required maxlength="100" class="input-field block w-full rounded-lg p-2">
+            <input v-model="slide.heading" required maxlength="60" class="input-field block w-full rounded-lg p-2">
           </label>
           <label class="block">Nội dung slide
-            <textarea v-model="slide.body" maxlength="280" rows="2" class="input-field block w-full rounded-lg p-2" />
+            <textarea v-model="slide.body" maxlength="220" rows="2" class="input-field block w-full rounded-lg p-2" />
           </label>
-          <button type="button" class="btn-text" :disabled="form.slides.length <= 2" @click="form.slides.splice(index, 1)">Bỏ slide {{ index + 1 }}</button>
+          <button type="button" class="btn-text" :disabled="form.slides.length <= 4" @click="form.slides.splice(index, 1)">Bỏ slide {{ index + 1 }}</button>
         </fieldset>
-        <button type="button" class="btn-text" :disabled="form.slides.length >= 12" @click="form.slides.push(newSlide())">Thêm slide</button>
+        <button type="button" class="btn-text" :disabled="form.slides.length >= 6" @click="form.slides.push(newSlide())">Thêm slide</button>
       </template>
       <fieldset v-for="(line, index) in form.segments" :key="'line-' + index" class="rounded-lg border border-current/15 p-3 space-y-2">
         <legend class="px-1">Lời thoại {{ index + 1 }}</legend>
