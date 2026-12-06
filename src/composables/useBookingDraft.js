@@ -6,16 +6,6 @@ export const BOOKING_PAYMENTS = [
     label: 'Thanh toán tại sân',
     hint: 'Trả tiền mặt hoặc quẹt thẻ khi đến chơi.',
   },
-  {
-    id: 'bank',
-    label: 'Chuyển khoản ngân hàng',
-    hint: 'Nhận số tài khoản sau khi xác nhận đặt sân.',
-  },
-  {
-    id: 'momo',
-    label: 'MoMo',
-    hint: 'Thanh toán qua ví MoMo.',
-  },
 ]
 
 export function emptyBookingDraft() {

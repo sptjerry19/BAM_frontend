@@ -40,6 +40,8 @@ import RegisterView from '../components/auth/RegisterView.vue'
 import ForgotPasswordView from '../components/auth/ForgotPasswordView.vue'
 import ResetPasswordView from '../components/auth/ResetPasswordView.vue'
 import OrdersView from '../components/user/OrdersView.vue'
+import PaymentsManager from '../components/admin/PaymentsManager.vue'
+import PaymentResultView from '../components/user/PaymentResultView.vue'
 import OrderDetailView from '../components/user/OrderDetailView.vue'
 import OrdersManager from '../components/admin/OrdersManager.vue'
 import PromotionsManager from '../components/admin/PromotionsManager.vue'
@@ -177,6 +179,7 @@ const routes = [
       { path: 'settings/account', name: 'account-settings', component: AccountSettingsView, meta: { requiresAuth: true, title: 'Cài đặt tài khoản' } },
       { path: 'orders', name: 'orders', component: OrdersView, meta: { requiresAuth: true, title: 'Đơn hàng của tôi' } },
       { path: 'orders/:id', name: 'order-detail', component: OrderDetailView, meta: { title: 'Chi tiết đơn hàng' } },
+      { path: 'payment/result', name: 'payment-result', component: PaymentResultView, meta: { title: 'Kiểm tra thanh toán' } },
       {
         path: 'games',
         name: 'cr-lobby',
@@ -205,6 +208,7 @@ const routes = [
     children: [
       { path: '', redirect: { name: 'admin-dashboard' } },
       { path: 'orders', name: 'admin-orders', component: OrdersManager, meta: { title: 'Quản lý đơn hàng' } },
+      { path: 'payments', name: 'admin-payments', component: PaymentsManager, meta: { title: 'Đối soát thanh toán' } },
       { path: 'promotions', name: 'admin-promotions', component: PromotionsManager, meta: { title: 'Khuyến mãi' } },
       { path: 'social-reports', name: 'admin-social-reports', component: SocialReportsView, meta: { title: 'Báo cáo cộng đồng' } },
       { path: 'content-studio', name: 'admin-content-studio', component: ContentStudioDashboard, meta: { title: 'Content Studio' } },

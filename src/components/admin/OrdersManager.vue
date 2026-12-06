@@ -1,5 +1,7 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
+import { useRoute } from 'vue-router'
+import PaymentPanel from '../common/PaymentPanel.vue'
 import {
   listOrders,
   getOrder,
@@ -41,6 +43,15 @@ const next = {
   packing: ['shipped', 'cancelled'],
   shipped: ['delivered'],
 }
+const route = useRoute()
+const availableActions = computed(() => {
+  const order = selected.value
+  if (!order || order.payment_status === 'refunded') return []
+  const actions = next[order.fulfillment_status] || []
+  if (order.payment_status === 'paid') return actions.filter(action => action !== 'cancelled')
+  if (order.payment_method !== 'cod') return actions.filter(action => action === 'cancelled')
+  return actions
+})
 async function load(n = 1) {
   busy.value = true
   error.value = ''
@@ -67,7 +78,7 @@ async function open(order) {
   error.value = ''
   try {
     selected.value = await getOrder(order.public_id || order.id)
-    action.value = next[selected.value.fulfillment_status]?.[0] || ''
+    action.value = availableActions.value[0] || ''
     reason.value = ''
     tracking.value = selected.value.tracking_number || ''
     collected.value = false
@@ -87,7 +98,7 @@ async function save() {
       tracking_number: tracking.value || null,
       cod_collected: collected.value,
     })
-    action.value = next[selected.value.fulfillment_status]?.[0] || ''
+    action.value = availableActions.value[0] || ''
     reason.value = ''
     await load(page.value)
   } catch (e) {
@@ -96,7 +107,10 @@ async function save() {
     busy.value = false
   }
 }
-onMounted(() => load())
+onMounted(async () => {
+  await load()
+  if (typeof route.query.order === 'string') await open({ public_id: route.query.order })
+})
 </script>
 <template>
   <section class="space-y-5">
@@ -212,12 +226,13 @@ onMounted(() => load())
           }}
         </p>
         <p class="font-bold">Tổng: {{ formatCurrency(selected.total) }}</p>
+        <PaymentPanel :key="selected.id" :order="selected" admin @updated="open(selected)" />
         <p>
           {{ stateLabel(selected.fulfillment_status) }} /
           {{ stateLabel(selected.payment_status) }}
         </p>
         <form
-          v-if="next[selected.fulfillment_status]?.length"
+          v-if="availableActions.length"
           class="space-y-3 border-t pt-4"
           @submit.prevent="save"
         >
@@ -227,7 +242,7 @@ onMounted(() => load())
               class="input-field w-full p-2 rounded-lg mt-1"
             >
               <option
-                v-for="s in next[selected.fulfillment_status]"
+                v-for="s in availableActions"
                 :key="s"
                 :value="s"
               >
@@ -246,7 +261,7 @@ onMounted(() => load())
               v-model="tracking"
               required
               class="input-field w-full p-2 rounded-lg mt-1" /></label
-          ><label v-if="action === 'delivered'" class="flex items-start gap-2"
+          ><label v-if="action === 'delivered' && selected.payment_method === 'cod'" class="flex items-start gap-2"
             ><input v-model="collected" type="checkbox" required /> Đã xác minh
             giao thành công và thu đủ
             {{ formatCurrency(selected.total) }} COD</label

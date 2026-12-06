@@ -13,6 +13,7 @@ import {
   listPromotions,
   getWallet,
   orderError,
+  paymentMethods,
 } from '../../api/orders'
 import { formatCurrency } from '../../utils/labels'
 
@@ -29,6 +30,9 @@ const voucher = ref(checkout.value.voucher_code || ''),
   points = ref(0),
   promotions = ref([]),
   availablePoints = ref(0)
+const methods = ref(['cod'])
+const method = ref('cod')
+const methodLabels = { cod: 'Thanh toán khi nhận hàng (COD)', bank: 'Chuyển khoản ngân hàng', momo: 'MoMo Sandbox' }
 const fingerprint = computed(() =>
   JSON.stringify({
     items: cart.value.map((i) => ({
@@ -76,6 +80,7 @@ onMounted(async () => {
   )
     return router.replace('/checkout')
   try {
+    methods.value = await paymentMethods()
     promotions.value = (await listPromotions()).rows
     if (isAuthenticated.value)
       availablePoints.value = (await getWallet()).available
@@ -96,7 +101,7 @@ async function place() {
     customer_email: checkout.value.email,
     shipping_address: checkout.value.address,
     note: checkout.value.note || null,
-    payment_method: 'cod',
+    payment_method: method.value,
   }
   const content = JSON.stringify(body)
   let attempt
@@ -144,7 +149,7 @@ async function copyLink() {
   <section class="max-w-5xl mx-auto py-6">
     <template v-if="result">
       <h1 class="page-title">Đơn hàng đã được ghi nhận</h1>
-      <p class="lede mt-3">Chờ cửa hàng xác nhận. Thanh toán khi nhận hàng.</p>
+      <p class="lede mt-3">{{ result.payment_method === 'cod' ? 'Chờ cửa hàng xác nhận. Thanh toán khi nhận hàng.' : 'Mở chi tiết đơn để xem hướng dẫn thanh toán.' }}</p>
       <div class="surface p-6 mt-6 space-y-4">
         <p class="break-all">Mã đơn: {{ result.public_id }}</p>
         <p class="text-xl font-bold">{{ formatCurrency(result.total) }}</p>
@@ -218,7 +223,12 @@ async function copyLink() {
             </button>
           </form>
           <div class="surface p-5">
-            <h2 class="font-bold">Thanh toán khi nhận hàng (COD)</h2>
+            <h2 class="font-bold">Phương thức thanh toán</h2>
+            <label class="block mt-2">Chọn phương thức
+              <select v-model="method" :disabled="busy" class="input-field w-full p-2 rounded-lg">
+                <option v-for="option in methods" :key="option" :value="option">{{ methodLabels[option] }}</option>
+              </select>
+            </label>
             <p class="text-sm mt-2">
               Giữ tồn 24 giờ để chờ xác nhận. Phí giao 30.000đ, miễn phí từ
               500.000đ trước giảm giá.
@@ -275,7 +285,7 @@ async function copyLink() {
             :disabled="!quote || busy"
             @click="place"
           >
-            {{ busy ? 'Đang xử lý…' : 'Xác nhận đặt đơn COD' }}
+            {{ busy ? 'Đang xử lý…' : method === 'cod' ? 'Xác nhận đặt đơn COD' : 'Xác nhận đặt đơn' }}
           </button>
         </div>
       </div>
