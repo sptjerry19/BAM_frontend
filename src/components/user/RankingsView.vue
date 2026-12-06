@@ -157,7 +157,13 @@ function openAthlete(a) {
     </div>
 
     <!-- Full list -->
-    <div v-if="!loading && !loadError" class="surface mt-8 overflow-x-auto">
+    <div
+      v-if="!loading && !loadError"
+      class="surface relative mt-8 max-w-full overflow-x-auto"
+      role="region"
+      aria-label="Bảng xếp hạng chi tiết"
+      tabindex="0"
+    >
       <table class="w-full text-left min-w-[680px]">
         <thead>
           <tr class="text-[11px] uppercase tracking-[0.1em]" style="color: var(--text-3)">

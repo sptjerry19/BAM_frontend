@@ -94,6 +94,7 @@ function roll() {
     <section>
       <h2>Sân nhà · 4 màu × 4 cấp</h2>
       <p class="lead sub">Lv1 sân tập · Lv2 nhà VĐV · Lv3 club · Lv4 arena. Prop: <code>level</code> + <code>color</code>.</p>
+      <div class="studio-scroll" role="region" aria-label="Sân nhà theo màu và cấp" tabindex="0">
       <div class="house-grid">
         <div class="head"></div>
         <div v-for="h in HOUSE_LEVELS" :key="h.level" class="head">Lv{{ h.level }} {{ h.name }}</div>
@@ -107,11 +108,13 @@ function roll() {
           </figure>
         </template>
       </div>
+      </div>
     </section>
 
     <section>
       <h2>glTF clips</h2>
-      <table>
+      <div class="studio-scroll" role="region" aria-label="Danh sách glTF clips" tabindex="0">
+      <table class="clips-table">
         <thead>
           <tr>
             <th>File</th>
@@ -127,12 +130,15 @@ function roll() {
           </tr>
         </tbody>
       </table>
+      </div>
     </section>
   </div>
 </template>
 
 <style scoped>
 .studio {
+  width: 100%;
+  min-width: 0;
   max-width: 980px;
   margin: 0 auto;
   padding: 24px 16px 80px;
@@ -149,6 +155,7 @@ function roll() {
 h1 { font-size: 1.6rem; margin: 4px 0 8px; }
 .lead { color: #475569; margin: 0 0 28px; line-height: 1.5; }
 code {
+  overflow-wrap: anywhere;
   font-size: 11px;
   background: #f1f5f9;
   padding: 1px 5px;
@@ -182,9 +189,9 @@ h2 { font-size: 1.05rem; margin: 0; }
   display: grid;
   gap: 16px;
 }
-.pawns { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.pawns { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
 .pawns figure { min-height: 260px; }
-.props { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.props { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
 figure {
   margin: 0;
       background: repeating-conic-gradient(#e2e8f0 0% 25%, #f8fafc 0% 50%) 50% / 16px 16px;
@@ -209,6 +216,7 @@ figcaption {
 figcaption strong { color: #0f172a; font-size: 13px; }
 .lead.sub { margin: 6px 0 16px; font-size: 13px; }
 .house-grid {
+  min-width: 720px;
   display: grid;
   grid-template-columns: 72px repeat(4, 1fr);
   gap: 10px;
@@ -227,5 +235,16 @@ figcaption strong { color: #0f172a; font-size: 13px; }
   overflow: visible;
 }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.clips-table { min-width: 640px; }
+.studio-scroll {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+  padding-block: 16px;
+}
+.studio-scroll:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
 th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #e2e8f0; }
 </style>

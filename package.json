@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "smoke:g0": "node scripts/g0-smoke.mjs",
+    "smoke:layout": "node scripts/g0-layout-regression.mjs"
   },
   "dependencies": {
     "@tiptap/extension-image": "^3.30.1",
@@ -25,6 +27,7 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-vue": "^6.0.8",
+    "playwright-core": "^1.63.0",
     "tailwindcss": "^4.3.3",
     "vite": "^8.2.1"
   }
