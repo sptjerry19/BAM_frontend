@@ -2,6 +2,8 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { contentStudio, contentStudioError } from '../../../api/contentStudio'
 import { STATUS_LABELS, SLOT_LABELS, pillStyle, fmt, isWebUrl } from './labels'
+import PublishPanel from './PublishPanel.vue'
+import DraftForm from './DraftForm.vue'
 
 const props = defineProps({ itemId: { type: Number, required: true } })
 const emit = defineEmits(['close', 'changed'])
@@ -40,6 +42,15 @@ const APPROVE_BLOCKERS = {
 }
 
 const data = ref(null)
+const editing = ref(false)
+
+async function onEdited(result) {
+  editing.value = false
+  notice.value = `Đã xếp hàng dựng bản ${result.render_version} · ${result.run_id}`
+  reason.value = ''
+  emit('changed')
+  await load()
+}
 const images = ref([]) // [{ index, url }]
 const imageError = ref('')
 const videoUrl = ref('')
@@ -51,8 +62,17 @@ const cancelling = ref(false)
 const cancelReason = ref('')
 const closeButton = ref(null)
 let latest = 0
+// which render the media on screen belongs to: a reload keeps it, so panels below stay put
+let shownMedia = ''
 
 const item = computed(() => data.value?.item)
+// publishing starts from a ready item; later states still show what happened
+const publishable = computed(() => ['ready', 'scheduling', 'scheduled', 'publish_unknown'].includes(item.value?.status))
+
+async function onPublishChanged() {
+  emit('changed')
+  await load()
+}
 const findings = computed(() => data.value?.qa.checks.filter((c) => !c.passed) ?? [])
 const isVideo = computed(() => data.value?.render.type === 'video')
 const mediaComplete = computed(() => {
@@ -61,7 +81,7 @@ const mediaComplete = computed(() => {
 })
 // a reviewer must have the slides or the video in front of them, and say why when something is flagged
 const canApprove = computed(
-  () => !busy.value && mediaComplete.value && (findings.value.length === 0 || reason.value.trim() !== ''),
+  () => !busy.value && !editing.value && mediaComplete.value && (findings.value.length === 0 || reason.value.trim() !== ''),
 )
 const seconds = (v) => `${Number(v).toFixed(1)}s`
 
@@ -70,6 +90,7 @@ function releaseMedia() {
   images.value = []
   if (videoUrl.value) URL.revokeObjectURL(videoUrl.value)
   videoUrl.value = ''
+  shownMedia = ''
 }
 
 async function load() {
@@ -77,6 +98,11 @@ async function load() {
   try {
     const review = (await contentStudio.review(props.itemId)).data
     if (request !== latest) return
+    const media = `${review.render.type}:${review.render.version}`
+    if (shownMedia === media && !imageError.value) {
+      data.value = review
+      return
+    }
     releaseMedia()
     imageError.value = ''
     data.value = review
@@ -84,7 +110,10 @@ async function load() {
     if (review.render.video) {
       try {
         const blob = await contentStudio.video(props.itemId)
-        if (request === latest) videoUrl.value = URL.createObjectURL(blob)
+        if (request === latest) {
+          videoUrl.value = URL.createObjectURL(blob)
+          shownMedia = media
+        }
       } catch {
         if (request === latest) imageError.value = 'Không tải được video. Hãy thử tải lại.'
       }
@@ -98,6 +127,7 @@ async function load() {
       .filter((r) => r.status === 'fulfilled')
       .map((r) => ({ index: r.value.index, url: URL.createObjectURL(r.value.blob) }))
     if (images.value.length !== review.render.images.length) imageError.value = 'Không tải được đủ ảnh. Hãy thử tải lại.'
+    else shownMedia = media
   } catch (e) {
     if (request === latest) error.value = contentStudioError(e)
   }
@@ -187,6 +217,11 @@ onUnmounted(() => {
         <p v-if="error" role="alert" class="mt-3" style="color: #ef4444">{{ error }}</p>
 
         <template v-if="data">
+          <div class="my-3 flex gap-3">
+            <button v-if="item.editable && !editing" type="button" class="btn-text" @click="editing = true">Sửa bài</button>
+            <button v-if="!editing" type="button" class="btn-text" @click="load">Tải lại bài</button>
+          </div>
+          <DraftForm v-if="editing" class="mb-4" :review="data" @saved="onEdited" @cancel="editing = false" />
           <div class="mt-3 flex flex-wrap items-center gap-2">
             <span class="pill" :style="pillStyle(item.status)">{{ STATUS_LABELS[item.status] || item.status }}</span>
             <span v-if="item.mock" class="pill" :style="pillStyle('needs_review')">Bài thử (mock)</span>
@@ -269,6 +304,9 @@ onUnmounted(() => {
               </li>
             </ul>
           </template>
+
+          <!-- Publishing: only once the media is on screen, which is the preview TikTok asks for -->
+          <PublishPanel v-if="publishable && mediaComplete && !editing" :item-id="itemId" @changed="onPublishChanged" />
 
           <!-- Decisions -->
           <div class="mt-5 pt-4" style="border-top: 1px solid var(--line)">
