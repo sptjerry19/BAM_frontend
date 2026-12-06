@@ -13,6 +13,8 @@ const loading = ref(true)
 
 const statCards = [
   { key: 'totalRevenue', label: 'Tổng doanh thu', icon: 'bolt', format: 'currency' },
+  { key: 'orderPaymentsReceived', label: 'Tiền đơn đã ghi nhận', icon: 'bag', format: 'currency' },
+  { key: 'orderRefundsPaid', label: 'Tiền đơn đã hoàn', icon: 'chart', format: 'currency' },
   { key: 'activeMembers', label: 'Thành viên hoạt động', icon: 'user', format: 'number' },
   { key: 'openCourts', label: 'Sân đang mở', icon: 'court', format: 'number' },
   { key: 'totalMatches', label: 'Tổng trận đấu', icon: 'shuttlecock', format: 'number' },

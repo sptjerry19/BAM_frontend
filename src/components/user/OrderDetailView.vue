@@ -3,6 +3,7 @@ import { ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getOrder, cancelOrder, orderError, stateLabel } from '../../api/orders'
 import { formatCurrency } from '../../utils/labels'
+import PaymentPanel from '../common/PaymentPanel.vue'
 const route = useRoute(),
   router = useRouter(),
   order = ref(null),
@@ -96,6 +97,7 @@ async function cancel() {
           {{ new Date(order.expires_at).toLocaleString('vi-VN') }}
         </p>
       </div>
+      <PaymentPanel class="mt-5" :order="order" :access="access" @updated="load" />
       <div class="surface p-5 mt-5">
         <h2 class="font-bold text-lg">Sản phẩm và tổng tiền</h2>
         <p v-if="order.lifecycle_version !== 1" class="mt-3 text-sm">
@@ -138,7 +140,7 @@ async function cancel() {
       </div>
       <form
         v-if="
-          ['pending', 'confirmed', 'packing'].includes(order.fulfillment_status)
+          order.payment_status !== 'paid' && ['pending', 'confirmed', 'packing'].includes(order.fulfillment_status)
         "
         class="surface p-5 mt-5 space-y-3"
         @submit.prevent="cancel"

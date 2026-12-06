@@ -33,6 +33,18 @@ export const savePromotion = (data, id) =>
     : api.post('/admin/promotions', data)
   ).then((r) => r.data)
 export const getWallet = () => api.get('/points/wallet').then((r) => r.data)
+export const paymentMethods = () =>
+  api.get('/payment-methods').then((r) => r.data)
+export const listPayments = (params) => list('/admin/payments', params)
+export const paymentAction = (order, action, body, access) => {
+  const admin = ['bank', 'complete'].includes(action)
+  const path = action === 'start' || action === 'bank' ? action : 'refund'
+  return api
+    .post(`${admin ? '/admin' : ''}/orders/${order}/payment/${path}`, body, {
+      headers: access ? { 'X-Order-Access': access } : {},
+    })
+    .then((r) => r.data)
+}
 export const orderError = (e) =>
   e?.api?.message ||
   e?.response?.data?.message ||
@@ -48,6 +60,14 @@ export const stateLabel = (status) =>
     expired: 'Hết hạn',
     legacy: 'Đơn cũ',
     cod_due: 'Chờ thu COD',
+    awaiting_payment: 'Chờ thanh toán',
+    captured: 'Đã thu tiền',
+    review: 'Cần đối soát',
+    requested: 'Chờ xử lý',
+    completed: 'Đã hoàn tiền',
+    refunded: 'Đã hoàn tiền',
+    amount_mismatch: 'Sai số tiền',
+    late_capture: 'Tiền đến sau khi đơn đóng',
     paid: 'Đã thu tiền',
     void: 'Không thu',
     unverified: 'Chưa đối soát',
