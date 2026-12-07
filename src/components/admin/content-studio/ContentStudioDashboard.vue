@@ -3,6 +3,11 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { contentStudio, contentStudioError } from '../../../api/contentStudio'
 import ContentCalendar from './ContentCalendar.vue'
 import ContentReviewModal from './ContentReviewModal.vue'
+import PublishingPanel from './PublishingPanel.vue'
+import DraftForm from './DraftForm.vue'
+import SourceRights from './SourceRights.vue'
+import StudioSettings from './StudioSettings.vue'
+import { useRoute } from 'vue-router'
 import { STATUS_LABELS, SLOT_LABELS, pillStyle, fmt } from './labels'
 
 const overview = ref(null)
@@ -16,7 +21,17 @@ const filters = ref({ status: '', slot: '' })
 const page = ref(1)
 let timer = null
 const openId = ref(null)
+const tiktokOutcome = String(useRoute().query.tiktok || '')
 const calendarVersion = ref(0)
+const defaults = ref(null)
+const creating = ref(false)
+const created = ref(null)
+
+function onCreated(result) {
+  created.value = result
+  creating.value = false
+  onChanged()
+}
 
 function onChanged() {
   calendarVersion.value++
@@ -179,7 +194,23 @@ onUnmounted(() => clearInterval(timer))
         </div>
       </section>
 
+      <section class="surface p-5 mb-5 text-[13px]">
+        <h2 class="font-heading font-bold text-[18px]">Tạo bài</h2>
+        <p v-if="created" role="status" class="mt-2 break-all">
+          Bài #{{ created.id }} · Lần dựng {{ created.run_id }}
+          <button type="button" class="btn-text" @click="openId = created.id">Mở bài</button>
+        </p>
+        <button type="button" class="btn-text mt-3" :disabled="!flags.enabled || flags.paused" @click="creating = !creating">
+          {{ creating ? 'Đóng form' : 'Bài mới' }}
+        </button>
+        <DraftForm v-if="creating" class="mt-4" :defaults="defaults" @saved="onCreated" />
+      </section>
+      <SourceRights />
+      <StudioSettings @defaults="defaults = $event" />
+
       <ContentCalendar :refresh-key="calendarVersion" @open="openId = $event" />
+
+      <PublishingPanel :refresh-key="calendarVersion" :outcome="tiktokOutcome" @changed="onChanged" @open="openId = $event" />
 
       <!-- Blockers -->
       <section class="surface p-5 sm:p-6 mb-5">
@@ -207,6 +238,7 @@ onUnmounted(() => clearInterval(timer))
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h2 class="font-heading font-bold text-[18px]">Danh sách bài</h2>
           <div class="flex flex-wrap gap-2 text-[13px]">
+            <button type="button" class="btn-text" @click="loadAll">Làm mới danh sách</button>
             <select v-model="filters.slot" @change="applyFilters">
               <option value="">Mọi loại</option>
               <option v-for="(label, key) in SLOT_LABELS" :key="key" :value="key">{{ label }}</option>
