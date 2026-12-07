@@ -38,13 +38,13 @@ const justAdded = ref(false)
 
 const gallery = computed(() => productGallery(product.value))
 const isFav = computed(() =>
-  product.value ? favorites.value.includes(product.value.id) : false,
+  product.value ? favorites.value.includes('product:' + product.value.id) : false,
 )
 const inCart = computed(() =>
-  product.value ? cart.value.find((x) => x.productId === product.value.id) : null,
+  product.value ? cart.value.find((x) => String(x.productId) === String(product.value.id)) : null,
 )
 const inMyEquipment = computed(() =>
-  product.value ? (user.value?.equipment || []).includes(product.value.id) : false,
+  product.value ? (user.value?.equipment || []).some(id => String(id) === String(product.value.id)) : false,
 )
 
 const avgRating = computed(() => {
@@ -151,9 +151,9 @@ async function submitReview() {
   }
 }
 
-function onAddToCart() {
+async function onAddToCart() {
   if (!product.value || (product.value.available_stock ?? product.value.stock) === 0) return
-  addToCart(product.value.id)
+  if (!(await addToCart(product.value.id))) return
   justAdded.value = true
   setTimeout(() => {
     justAdded.value = false

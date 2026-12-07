@@ -17,7 +17,7 @@ export const forgotPassword = (data) =>
 export const resetPassword = (data) =>
   api.post(`${AUTH}/reset-password`, data).then((r) => r.data)
 
-export const getStats = () => api.get(`${AUTH}/stats`).then((r) => r.data)
+export const getStats = (params) => api.get(`${AUTH}/stats`, { params }).then((r) => r.data)
 
 export const getRankings = (limit = 20) =>
   api.get(`${AUTH}/rankings`, { params: { limit } }).then((r) => ({
@@ -126,10 +126,17 @@ export const createOrder = (data) => api.post(`${AUTH}/orders`, data).then((r) =
 export const getProduct = (id) => api.get(`${AUTH}/products/${id}`).then((r) => r.data)
 
 /** Resolve catalog rows for known ids (cart / favorites / equipment). Skips missing ids. */
-export const getProductsByIds = async (ids = []) => {
+export const getProductsByIds = async (ids = [], { strict = false } = {}) => {
   const unique = [...new Set((ids || []).map((id) => String(id)).filter(Boolean))]
   if (!unique.length) return []
-  const rows = await Promise.all(unique.map((id) => getProduct(id).catch(() => null)))
+  const rows = await Promise.all(unique.map(async (id) => {
+    try {
+      return await getProduct(id)
+    } catch (error) {
+      if (strict && error.response?.status !== 404) throw error
+      return null
+    }
+  }))
   return rows.filter(Boolean)
 }
 export const getProductReviews = (productId) =>

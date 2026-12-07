@@ -8,23 +8,14 @@ import { upload } from '../../utils/uploads'
 import { useAuth } from '../../composables/useAuth'
 import { useLocale } from '../../composables/useLocale'
 import { useSocialRealtime } from '../../composables/useSocialRealtime'
+import { useStorefront } from '../../composables/useStorefront'
 import { useDialogFocus } from '../../composables/useDialogFocus'
 import { social } from '../../api/social'
 import Icon from '../common/Icon.vue'
 import ThemeToggle from '../common/ThemeToggle.vue'
 import LocaleToggle from '../common/LocaleToggle.vue'
 
-const CART_KEY = 'jb_cart'
-const FAV_KEY = 'jb_favorites'
 
-function readJson(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) : fallback
-  } catch {
-    return fallback
-  }
-}
 
 const route = useRoute()
 const router = useRouter()
@@ -44,8 +35,10 @@ watch(() => authUser.value?.id, loadSocialCounts, { immediate: true })
 onUnmounted(() => { unsubscribeCounts(); clearTimeout(countTimer) })
 
 const user = ref(null)
-const cart = ref(readJson(CART_KEY, []))
-const favorites = ref(readJson(FAV_KEY, []))
+const { cart, favorites, error: storefrontError, loading: storefrontLoading, load: reloadStorefront, change, ready: waitForStorefront } = useStorefront(authUser)
+const equipmentError = ref('')
+let equipmentRetry
+let equipmentWrite = Promise.resolve()
 const menuOpen = ref(false)
 const accountOpen = ref(false)
 
@@ -85,26 +78,33 @@ const year = new Date().getFullYear()
 
 const cartCount = computed(() => cart.value.reduce((s, i) => s + i.qty, 0))
 
-function addToCart(productId) {
-  const existing = cart.value.find((i) => i.productId === productId)
-  if (existing) existing.qty++
-  else cart.value.push({ productId, qty: 1 })
+function adjustCart(id, delta) {
+  const productId = Number(id)
+  return change(state => {
+    const current = state.cart.find(line => Number(line.productId) === productId)
+    const qty = delta === null ? 0 : Math.max(0, Math.min(99, (current?.qty ?? 0) + delta))
+    const remaining = state.cart.filter(line => Number(line.productId) !== productId)
+    return { cart: qty ? [...remaining, { productId, qty }] : remaining }
+  })
 }
 
-function setCart(items) {
-  cart.value = items
+const addToCart = (id) => adjustCart(id, 1)
+function removePurchased(items) {
+  const purchased = new Map(items.map(line => [Number(line.product_id), line.qty]))
+  return change(state => ({ cart: state.cart.map(line => ({
+    ...line, qty: line.qty - (purchased.get(Number(line.productId)) || 0),
+  })).filter(line => line.qty > 0) }))
 }
 
-function toggleFavorite(id) {
-  const idx = favorites.value.indexOf(id)
-  if (idx >= 0) favorites.value.splice(idx, 1)
-  else favorites.value.push(id)
+function updateFavorite(id, kind, wanted) {
+  const key = kind + ':' + id
+  return change(state => ({ favorites: wanted
+    ? [...new Set([...state.favorites, key])]
+    : state.favorites.filter(item => item !== key) }))
 }
 
-function removeFavorite(id) {
-  const idx = favorites.value.indexOf(id)
-  if (idx >= 0) favorites.value.splice(idx, 1)
-}
+const toggleFavorite = (id, kind = 'product') => updateFavorite(id, kind, !favorites.value.includes(kind + ':' + id))
+const removeFavorite = (id, kind = 'product') => updateFavorite(id, kind, false)
 
 /** Send guests to login; return true when the action may proceed. */
 function requireAuth(redirectTo = route.fullPath) {
@@ -116,30 +116,32 @@ function requireAuth(redirectTo = route.fullPath) {
   return false
 }
 
-async function addToEquipment(productId) {
-  if (!requireAuth(route.fullPath)) return
-  if (!user.value?.id || !productId) return
-  const equipment = user.value.equipment || []
-  if (equipment.includes(productId)) return
-  try {
-    const updated = await attachMemberEquipment(user.value.id, productId)
-    user.value = updated?.equipment ? updated : { ...user.value, equipment: [...equipment, productId] }
-  } catch {
-    user.value = { ...user.value, equipment: [...equipment, productId] }
-  }
+function saveEquipment(productId, operation) {
+  if (!requireAuth(route.fullPath) || !Number(user.value?.id) || !productId) return Promise.resolve(false)
+  const id = user.value.id
+  const owner = authUser.value?.id
+  const save = () => saveEquipment(productId, operation)
+  equipmentWrite = equipmentWrite.then(async () => {
+    if (authUser.value?.id !== owner) return false
+    equipmentError.value = ''
+    try {
+      const updated = await operation(id, productId)
+      if (authUser.value?.id !== owner) return false
+      user.value = updated
+      return true
+    } catch {
+      if (authUser.value?.id === owner) {
+        equipmentError.value = 'Không lưu được thay đổi trang bị.'
+        equipmentRetry = save
+      }
+      return false
+    }
+  })
+  return equipmentWrite
 }
 
-async function removeFromEquipment(productId) {
-  if (!requireAuth(route.fullPath)) return
-  if (!user.value?.id || !productId) return
-  const equipment = (user.value.equipment || []).filter((id) => id !== productId)
-  try {
-    const updated = await detachMemberEquipment(user.value.id, productId)
-    user.value = updated?.equipment !== undefined ? updated : { ...user.value, equipment }
-  } catch {
-    user.value = { ...user.value, equipment }
-  }
-}
+const addToEquipment = (id) => saveEquipment(id, attachMemberEquipment)
+const removeFromEquipment = (id) => saveEquipment(id, detachMemberEquipment)
 
 function openProductDetail(p) {
   if (!p?.id) return
@@ -149,7 +151,10 @@ function openProductDetail(p) {
 provide('user', user)
 provide('cart', cart)
 provide('addToCart', addToCart)
-provide('setCart', setCart)
+provide('removePurchased', removePurchased)
+provide('adjustCart', adjustCart)
+provide('storefrontLoading', storefrontLoading)
+provide('waitForStorefront', waitForStorefront)
 provide('favorites', favorites)
 provide('toggleFavorite', toggleFavorite)
 provide('removeFavorite', removeFavorite)
@@ -179,15 +184,18 @@ async function loadMember() {
   user.value = null
   if (!isAuthenticated.value || !authUser.value) return
 
+  const owner = authUser.value.id
   const memberId = authUser.value.member_id || authUser.value.member?.id
   if (memberId) {
     try {
-      user.value = await getMember(memberId)
+      const member = await getMember(memberId)
+      if (authUser.value?.id === owner) user.value = member
       return
     } catch {
       /* fallback below */
     }
   }
+  if (authUser.value?.id !== owner) return
   if (authUser.value.member) {
     user.value = authUser.value.member
   } else {
@@ -218,21 +226,11 @@ function onEscape(e) {
   accountOpen.value = false
 }
 
-watch(
-  cart,
-  (items) => {
-    localStorage.setItem(CART_KEY, JSON.stringify(items))
-  },
-  { deep: true },
-)
-
-watch(
-  favorites,
-  (items) => {
-    localStorage.setItem(FAV_KEY, JSON.stringify(items))
-  },
-  { deep: true },
-)
+watch(() => authUser.value?.id, () => {
+  equipmentError.value = ''
+  equipmentRetry = null
+  loadMember()
+})
 
 watch(menuOpen, (open) => {
   document.body.classList.toggle('is-locked', open)
@@ -246,9 +244,7 @@ watch(
   },
 )
 
-watch(isAuthenticated, () => {
-  loadMember()
-})
+
 
 onMounted(() => {
   window.addEventListener('click', onWindowClick)
@@ -532,6 +528,9 @@ onUnmounted(() => {
     </AnimatePresence>
 
     <main id="main" :class="route.name === 'portfolio' ? '' : 'pb-28 md:pb-0'">
+      <p v-if="storefrontLoading" role="status" class="shell py-2">Đang đồng bộ giỏ hàng và yêu thích…</p>
+      <p v-if="storefrontError" role="alert" class="shell py-2">{{ storefrontError }} <button type="button" class="btn-text" @click="reloadStorefront">Tải lại</button></p>
+      <p v-if="equipmentError" role="alert" class="shell py-2">{{ equipmentError }} <button type="button" class="btn-text" @click="equipmentRetry?.()">Thử lại</button></p>
       <RouterView v-slot="{ Component, route: current }">
         <AnimatePresence mode="wait">
           <motion.div

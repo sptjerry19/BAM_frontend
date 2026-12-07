@@ -7,6 +7,7 @@ import { emptyCheckout, readCheckout, writeCheckout } from '../../composables/us
 
 const user = inject('user')
 const cart = inject('cart')
+const waitForStorefront = inject('waitForStorefront')
 const router = useRouter()
 
 const form = reactive(emptyCheckout())
@@ -19,7 +20,8 @@ const errors = reactive({
 
 const hasCart = computed(() => (cart.value?.length ?? 0) > 0)
 
-onMounted(() => {
+onMounted(async () => {
+  await waitForStorefront()
   if (!hasCart.value) {
     router.replace({ name: 'cart' })
     return
