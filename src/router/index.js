@@ -7,6 +7,9 @@ import HomeView from '../components/user/HomeView.vue'
 import MapView from '../components/user/MapView.vue'
 import CourtDetailView from '../components/user/CourtDetailView.vue'
 import BookingCheckoutView from '../components/user/BookingCheckoutView.vue'
+import BookingsView from '../components/user/BookingsView.vue'
+import BookingDetailView from '../components/user/BookingDetailView.vue'
+import BookingCalendar from '../components/admin/BookingCalendar.vue'
 import ShopView from '../components/user/ShopView.vue'
 import ProductDetailView from '../components/user/ProductDetailView.vue'
 import CartView from '../components/user/CartView.vue'
@@ -178,6 +181,8 @@ const routes = [
       { path: 'notifications', name: 'notifications', component: NotificationsView, meta: { requiresAuth: true, title: 'Thông báo' } },
       { path: 'settings/account', name: 'account-settings', component: AccountSettingsView, meta: { requiresAuth: true, title: 'Cài đặt tài khoản' } },
       { path: 'orders', name: 'orders', component: OrdersView, meta: { requiresAuth: true, title: 'Đơn hàng của tôi' } },
+      { path: 'my-bookings', name: 'my-bookings', component: BookingsView, meta: { requiresAuth: true, title: 'Lịch của tôi' } },
+      { path: 'my-bookings/:id', name: 'booking-detail', component: BookingDetailView, meta: { requiresAuth: true, title: 'Chi tiết lịch sân' } },
       { path: 'orders/:id', name: 'order-detail', component: OrderDetailView, meta: { title: 'Chi tiết đơn hàng' } },
       { path: 'payment/result', name: 'payment-result', component: PaymentResultView, meta: { title: 'Kiểm tra thanh toán' } },
       {
@@ -209,6 +214,7 @@ const routes = [
       { path: '', redirect: { name: 'admin-dashboard' } },
       { path: 'orders', name: 'admin-orders', component: OrdersManager, meta: { title: 'Quản lý đơn hàng' } },
       { path: 'payments', name: 'admin-payments', component: PaymentsManager, meta: { title: 'Đối soát thanh toán' } },
+      { path: 'bookings', name: 'admin-bookings', component: BookingCalendar, meta: { title: 'Lịch quản trị sân' } },
       { path: 'promotions', name: 'admin-promotions', component: PromotionsManager, meta: { title: 'Khuyến mãi' } },
       { path: 'social-reports', name: 'admin-social-reports', component: SocialReportsView, meta: { title: 'Báo cáo cộng đồng' } },
       { path: 'content-studio', name: 'admin-content-studio', component: ContentStudioDashboard, meta: { title: 'Content Studio' } },
