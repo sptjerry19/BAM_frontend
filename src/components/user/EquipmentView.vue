@@ -1,5 +1,5 @@
 <script setup>
-import { ref, inject, onMounted, onUnmounted, computed, watch } from 'vue'
+import { ref, inject, onUnmounted, computed, watch } from 'vue'
 import { motion, AnimatePresence } from 'motion-v'
 import {
   getProducts,
@@ -40,6 +40,8 @@ const pickerPagination = ref({
 const submitting = ref(false)
 const formError = ref('')
 const attachingId = ref(null)
+const listError = ref('')
+let productRequest = 0
 
 const form = ref({
   name: '',
@@ -86,7 +88,14 @@ const pickerPageNumbers = computed(() => {
 
 async function loadOwnedProducts() {
   const ids = user.value?.equipment || []
-  products.value = await getProductsByIds(ids)
+  const current = ++productRequest
+  listError.value = ''
+  try {
+    const result = await getProductsByIds(ids, { strict: true })
+    if (current === productRequest) products.value = result
+  } catch {
+    if (current === productRequest) listError.value = 'Không tải được trang bị.'
+  }
 }
 
 async function loadCustom() {
@@ -166,6 +175,10 @@ function onImagePick(e) {
 }
 
 async function submitCustom() {
+  if (!user.value?.id) {
+    formError.value = 'Chưa tải được hồ sơ thành viên.'
+    return
+  }
   if (!form.value.name.trim()) {
     formError.value = 'Vui lòng nhập tên trang bị'
     return
@@ -181,7 +194,7 @@ async function submitCustom() {
       notes: form.value.notes.trim() || null,
       image: form.value.image || null,
     }
-    const created = await createCustomEquipment(user.value?.id || 'm1', payload)
+    const created = await createCustomEquipment(user.value?.id, payload)
     customItems.value.unshift(created?.id ? created : created?.data || created)
     showForm.value = false
   } catch {
@@ -196,7 +209,7 @@ async function removeCustom(id) {
     await deleteCustomEquipment(id)
     customItems.value = customItems.value.filter((x) => x.id !== id)
   } catch {
-    /* ignore */
+    listError.value = 'Không xóa được trang bị tùy chỉnh. Hãy bấm xóa để thử lại.'
   }
 }
 
@@ -205,7 +218,6 @@ async function pickProduct(p) {
   attachingId.value = p.id
   try {
     await addToEquipment(p.id)
-    await loadOwnedProducts()
   } finally {
     attachingId.value = null
   }
@@ -213,16 +225,14 @@ async function pickProduct(p) {
 
 async function detachProduct(id) {
   if (removeFromEquipment) await removeFromEquipment(id)
-  await loadOwnedProducts()
 }
 
 function viewProduct(p) {
   if (openProductDetail) openProductDetail(p)
 }
 
-onMounted(async () => {
-  await Promise.all([loadOwnedProducts(), loadCustom()])
-})
+watch(() => user.value?.equipment, loadOwnedProducts, { immediate: true })
+watch(() => user.value?.id, loadCustom, { immediate: true })
 
 onUnmounted(() => {
   clearTimeout(pickerTimer)
@@ -231,6 +241,7 @@ onUnmounted(() => {
 
 <template>
   <div class="space-y-6">
+    <p v-if="listError" role="alert">{{ listError }} <button class="btn-text" @click="loadOwnedProducts">Tải lại</button></p>
     <header>
       <h1 class="page-title">Trang bị của tôi</h1>
       <p class="lede mt-3">

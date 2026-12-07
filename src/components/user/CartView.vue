@@ -1,14 +1,14 @@
 <script setup>
-import { ref, inject, onMounted, computed } from 'vue'
+import { ref, inject, watch, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { motion, AnimatePresence } from 'motion-v'
 import { getProductsByIds } from '../../api'
 import Icon from '../common/Icon.vue'
 import { formatCurrency, productCoverUrl } from '../../utils/labels'
 
-const user = inject('user')
 const cart = inject('cart')
-const setCart = inject('setCart')
+const adjustCart = inject('adjustCart')
+const storefrontLoading = inject('storefrontLoading')
 const goToShop = inject('goToShop', null)
 const router = useRouter()
 
@@ -29,38 +29,27 @@ const total = computed(() =>
   cartProducts.value.reduce((s, i) => s + i.product.price * i.qty, 0),
 )
 
-const pointsSaved = computed(() => (user.value?.points ?? 0) * 10)
-const payable = computed(() => Math.max(0, total.value - pointsSaved.value))
-
-onMounted(async () => {
-  const ids = (cart.value || []).map((i) => i.productId)
-  products.value = await getProductsByIds(ids)
-})
-
-function updateQty(productId, delta) {
-  if (delta === -1) {
-    const item = cart.value.find((i) => i.productId === productId)
-    if (item?.qty === 1) {
-      setCart(cart.value.filter((i) => i.productId !== productId))
-    } else {
-      setCart(
-        cart.value.map((i) =>
-          i.productId === productId ? { ...i, qty: i.qty + delta } : i,
-        ),
-      )
-    }
-  } else {
-    setCart(
-      cart.value.map((i) =>
-        i.productId === productId ? { ...i, qty: i.qty + delta } : i,
-      ),
-    )
+const loading = ref(false)
+const error = ref('')
+const productIds = computed(() => cart.value.map(line => line.productId).sort().join(','))
+let request = 0
+async function load() {
+  const current = ++request
+  loading.value = true
+  error.value = ''
+  try {
+    const result = await getProductsByIds(productIds.value ? productIds.value.split(',') : [], { strict: true })
+    if (current === request) products.value = result
+  } catch {
+    if (current === request) error.value = 'Không tải được sản phẩm trong giỏ.'
+  } finally {
+    if (current === request) loading.value = false
   }
 }
+watch(productIds, load, { immediate: true })
 
-function removeItem(productId) {
-  setCart(cart.value.filter((i) => i.productId !== productId))
-}
+const updateQty = (productId, delta) => adjustCart(productId, delta)
+const removeItem = (productId) => adjustCart(productId, null)
 
 function goCheckout() {
   if (!cartProducts.value.length) return
@@ -74,7 +63,9 @@ function backToShop() {
 </script>
 
 <template>
-  <section v-if="cartProducts.length === 0" class="max-w-lg mx-auto text-center py-10">
+  <p v-if="loading || storefrontLoading" role="status">Đang tải giỏ hàng…</p>
+  <p v-else-if="error" role="alert">{{ error }} <button type="button" class="btn-text" @click="load">Thử lại</button></p>
+  <section v-else-if="cartProducts.length === 0" class="max-w-lg mx-auto text-center py-10">
     <span
       class="w-16 h-16 rounded-3xl mx-auto flex items-center justify-center"
       style="background: rgba(255,255,255,0.04); color: var(--text-2); border: 1px solid var(--line)"
@@ -181,18 +172,18 @@ function backToShop() {
           </div>
           <div class="flex justify-between">
             <dt style="color: var(--text-3)">Phí giao hàng</dt>
-            <dd class="mono" style="color: var(--accent)">Miễn phí</dd>
+            <dd>Hiển thị ở bước báo giá</dd>
           </div>
           <div class="flex justify-between">
-            <dt style="color: var(--text-3)">Đổi điểm tích lũy</dt>
-            <dd class="mono" style="color: var(--accent)">−{{ formatCurrency(pointsSaved) }}</dd>
+            <dt style="color: var(--text-3)">Ưu đãi</dt>
+            <dd>Áp dụng ở bước báo giá</dd>
           </div>
         </dl>
 
         <div class="flex items-baseline justify-between mt-5 pt-5" style="border-top: 1px solid var(--line)">
-          <span class="font-heading font-bold text-[15px]">Thanh toán</span>
+          <span class="font-heading font-bold text-[15px]">Tạm tính</span>
           <span class="mono text-2xl font-medium" style="color: var(--accent)">
-            {{ formatCurrency(payable) }}
+            {{ formatCurrency(total) }}
           </span>
         </div>
 

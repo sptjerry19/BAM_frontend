@@ -224,8 +224,8 @@ function openDetail(p) {
   router.push({ name: 'product-detail', params: { id: String(p.id) } })
 }
 
-function addToCart(productId) {
-  addToCartFn(productId)
+async function addToCart(productId) {
+  if (!(await addToCartFn(productId))) return
   addedId.value = productId
   setTimeout(() => {
     addedId.value = null
@@ -233,7 +233,7 @@ function addToCart(productId) {
 }
 
 function isFavorite(id) {
-  return favorites.value.includes(id)
+  return favorites.value.includes('product:' + id)
 }
 
 function inCart(id) {

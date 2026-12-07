@@ -25,6 +25,8 @@ import {
 const route = useRoute()
 const router = useRouter()
 const requireAuth = inject('requireAuth', null)
+const favorites = inject('favorites')
+const toggleFavorite = inject('toggleFavorite')
 
 const court = ref(null)
 const loading = ref(true)
@@ -321,6 +323,9 @@ onUnmounted(() => {
             <Stars :rating="court.rating" />
             <span>{{ formatCurrency(court.price) }}/giờ</span>
             <span>{{ court.surfaces }}</span>
+            <button type="button" class="underline" :aria-pressed="favorites.includes('court:' + court.id)" @click="toggleFavorite(court.id, 'court')">
+              {{ favorites.includes('court:' + court.id) ? 'Bỏ yêu thích sân' : 'Yêu thích sân' }}
+            </button>
           </div>
         </div>
       </header>

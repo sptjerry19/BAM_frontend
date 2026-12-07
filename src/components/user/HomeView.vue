@@ -7,7 +7,9 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { motion, AnimatePresence } from 'motion-v'
 import HomeBestsellers from './HomeBestsellers.vue'
-import { upload } from '../../utils/uploads'
+const campaignImages = import.meta.glob('../../assets/home/*.webp', { eager: true, import: 'default' })
+const campaign = (id, width) => campaignImages[`../../assets/home/campaign-${id}-${width}.webp`]
+const sources = (id) => `${campaign(id, 768)} 768w, ${campaign(id, 1440)} 1440w`
 
 const router = useRouter()
 const reducedMotion =
@@ -18,7 +20,7 @@ const HERO_HOLD = 6000
 const heroShots = [
   {
     id: 'court',
-    src: upload(1),
+    image: 1,
     kicker: 'Đặt sân Hà Nội',
     title: 'Còn chỗ\ntrên sân.',
     cta: 'Đặt sân',
@@ -26,7 +28,7 @@ const heroShots = [
   },
   {
     id: 'rally',
-    src: upload(2),
+    image: 2,
     kicker: 'Trận tối nay',
     title: 'Một cú smash.\nMột khung giờ.',
     cta: 'Tìm sân',
@@ -34,7 +36,7 @@ const heroShots = [
   },
   {
     id: 'gear',
-    src: upload(3),
+    image: 3,
     kicker: 'Cửa hàng',
     title: 'Trang bị\nchính hãng.',
     cta: 'Mua ngay',
@@ -49,7 +51,7 @@ const campaigns = [
   {
     id: 'c1',
     span: 'full',
-    image: upload(4),
+    image: 4,
     kicker: 'Sân trong nhà',
     title: 'Đêm trong nhà',
     copy: 'Đèn vàng trên mặt sân. Giữ chỗ trước 30 phút — chắc suất cao điểm.',
@@ -59,7 +61,7 @@ const campaigns = [
   {
     id: 'c2',
     span: 'half',
-    image: upload(5),
+    image: 5,
     kicker: 'Cửa hàng',
     title: 'Vợt trong tay',
     copy: 'Chính hãng, lọc theo trình độ, giao trong 48 giờ.',
@@ -69,7 +71,7 @@ const campaigns = [
   {
     id: 'c3',
     span: 'half',
-    image: upload(6),
+    image: 6,
     kicker: 'Trang bị',
     title: 'Túi đồ của bạn',
     copy: 'Lưu vợt đang dùng — sẵn sàng trước mỗi trận.',
@@ -98,10 +100,7 @@ function go(name) {
 
 onMounted(() => {
   if (reducedMotion) return
-  heroShots.slice(1).forEach((s) => {
-    const img = new Image()
-    img.src = s.src
-  })
+
   startReel()
 })
 
@@ -116,11 +115,17 @@ onUnmounted(() => {
     <section class="nk-hero" aria-labelledby="home-brand">
       <div class="nk-hero__media" aria-hidden="true">
         <AnimatePresence>
-          <motion.div
+          <motion.img
             :key="heroShots[shot].id"
+            :src="campaign(heroShots[shot].image, 1440)"
+            :srcset="sources(heroShots[shot].image)"
+            sizes="100vw"
+            alt=""
+            decoding="async"
+            :fetchpriority="shot === 0 ? 'high' : 'auto'"
             class="nk-hero__shot"
             :class="`is-kb-${shot % 3}`"
-            :style="{ backgroundImage: `url(${heroShots[shot].src})` }"
+
             :initial="{ opacity: 0 }"
             :animate="{ opacity: 1 }"
             :exit="{ opacity: 0 }"
@@ -188,7 +193,9 @@ onUnmounted(() => {
         :class="c.span === 'full' ? 'nk-card--full' : 'nk-card--half'"
       >
         <div class="nk-card__media">
-          <img :src="c.image" :alt="c.title" loading="lazy" />
+          <img :src="campaign(c.image, 1440)" :srcset="sources(c.image)"
+            :sizes="c.span === 'full' ? '100vw' : '(min-width: 768px) 50vw, 100vw'"
+            :alt="c.title" loading="lazy" decoding="async" />
         </div>
         <div class="nk-card__body">
           <p class="nk-card__kicker">{{ c.kicker }}</p>

@@ -45,7 +45,7 @@ function medal(rank) {
 function trendLabel(t) {
   if (t === 'up') return 'Tăng'
   if (t === 'down') return 'Giảm'
-  return 'Giữ'
+  return t === 'same' ? 'Giữ' : 'Chưa đủ dữ liệu'
 }
 
 function openAthlete(a) {

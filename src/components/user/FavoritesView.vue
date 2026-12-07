@@ -1,5 +1,5 @@
 <script setup>
-import { ref, inject, onMounted, computed } from 'vue'
+import { ref, inject, watch, computed } from 'vue'
 import { motion, AnimatePresence } from 'motion-v'
 import { getProductsByIds, getPickedCourts } from '../../api'
 import Stars from '../common/Stars.vue'
@@ -7,6 +7,7 @@ import Icon from '../common/Icon.vue'
 import { formatCurrency, productCoverUrl, productImageUrl, categoryLabels } from '../../utils/labels'
 
 const favorites = inject('favorites')
+const storefrontLoading = inject('storefrontLoading')
 const removeFavorite = inject('removeFavorite')
 const addToCartFn = inject('addToCart')
 const openProductDetail = inject('openProductDetail', null)
@@ -20,28 +21,39 @@ const addedId = ref(null)
 const loading = ref(true)
 
 const favProducts = computed(() =>
-  products.value.filter((p) => favorites.value.some((id) => String(id) === String(p.id))),
+  products.value.filter((p) => favorites.value.includes('product:' + p.id)),
 )
 
 const favCourts = computed(() =>
-  courts.value.filter((c) => favorites.value.some((id) => String(id) === String(c.id))),
+  courts.value.filter((c) => favorites.value.includes('court:' + c.id)),
 )
 
-onMounted(async () => {
+const error = ref('')
+let request = 0
+async function load() {
+  const current = ++request
+  loading.value = true
+  error.value = ''
+  const idsFor = (kind) => favorites.value.filter(key => key.startsWith(kind + ':')).map(key => key.split(':')[1])
   try {
-    const [productRows, courtsRes] = await Promise.all([
-      getProductsByIds(favorites.value || []),
-      getPickedCourts(favorites.value || []),
+    const [productRows, courtRows] = await Promise.all([
+      getProductsByIds(idsFor('product'), { strict: true }),
+      getPickedCourts(idsFor('court')),
     ])
-    products.value = productRows
-    courts.value = courtsRes
+    if (current === request) {
+      products.value = productRows
+      courts.value = courtRows
+    }
+  } catch {
+    if (current === request) error.value = 'Không tải được mục yêu thích.'
   } finally {
-    loading.value = false
+    if (current === request) loading.value = false
   }
-})
+}
+watch(favorites, load, { immediate: true })
 
-function addToCart(productId) {
-  addToCartFn(productId)
+async function addToCart(productId) {
+  if (!(await addToCartFn(productId))) return
   addedId.value = productId
   setTimeout(() => { addedId.value = null }, 1200)
 }
@@ -53,7 +65,8 @@ function onProductClick(p) {
 </script>
 
 <template>
-  <section v-if="favorites.length === 0" class="max-w-lg mx-auto text-center py-10">
+  <p v-if="error" role="alert">{{ error }} <button type="button" class="btn-text" @click="load">Thử lại</button></p>
+  <section v-if="!loading && !storefrontLoading && favorites.length === 0" class="max-w-lg mx-auto text-center py-10">
     <span
       class="w-16 h-16 rounded-3xl mx-auto flex items-center justify-center"
       style="background: rgba(255,255,255,0.04); color: var(--text-2); border: 1px solid var(--line)"
@@ -82,7 +95,7 @@ function onProductClick(p) {
       </p>
     </header>
 
-    <div v-if="loading" class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+    <div v-if="loading || storefrontLoading" class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
       <div v-for="n in 3" :key="n" class="skeleton h-40" style="border-radius: var(--r-lg)" />
     </div>
 
@@ -101,12 +114,14 @@ function onProductClick(p) {
             :transition="{ delay: Math.min(i, 6) * 0.05 }"
           >
             <img
+              v-if="productCoverUrl(p)"
               :src="productCoverUrl(p)"
               :alt="`${p.brand} ${p.name}`"
               class="w-28 shrink-0 object-cover cursor-pointer product-img-bg"
               loading="lazy"
               @click="onProductClick(p)"
             />
+            <span v-else class="w-28 shrink-0 grid place-items-center product-img-bg" aria-hidden="true"><Icon name="bag" :size="24" /></span>
 
             <div class="p-4 flex flex-col flex-1 min-w-0">
               <div class="flex items-start gap-2">
@@ -165,11 +180,13 @@ function onProductClick(p) {
         >
           <div class="relative h-32 overflow-hidden">
             <img
+              v-if="c.image"
               :src="productImageUrl(c.image)"
               :alt="`Sân cầu lông ${c.name}`"
               class="w-full h-full object-cover"
               loading="lazy"
             />
+            <div v-else class="h-full grid place-items-center product-img-bg" aria-hidden="true"><Icon name="court" :size="32" /></div>
             <div
               class="absolute inset-0"
               style="background: linear-gradient(200deg, color-mix(in srgb, var(--bg) 10%, transparent), color-mix(in srgb, var(--bg) 80%, transparent))"
@@ -179,7 +196,7 @@ function onProductClick(p) {
               class="icon-btn absolute top-2.5 right-2.5 w-8 h-8"
               style="color: #f87171; background: color-mix(in srgb, var(--bg) 60%, transparent)"
               :aria-label="`Bỏ lưu ${c.name}`"
-              @click="removeFavorite(c.id)"
+              @click="removeFavorite(c.id, 'court')"
             >
               <Icon name="close" :size="14" />
             </button>

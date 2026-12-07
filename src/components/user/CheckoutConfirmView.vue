@@ -3,6 +3,7 @@ import { ref, inject, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '../../composables/useAuth'
 import {
+  checkoutStorageKey,
   readCheckout,
   writeCheckout,
   clearCheckout,
@@ -20,7 +21,9 @@ import { formatCurrency } from '../../utils/labels'
 const router = useRouter(),
   { isAuthenticated } = useAuth()
 const cart = inject('cart'),
-  setCart = inject('setCart')
+  removePurchased = inject('removePurchased')
+const waitForStorefront = inject('waitForStorefront')
+const attemptKey = checkoutStorageKey('jb_order_attempt')
 const checkout = ref(readCheckout()),
   quote = ref(null),
   busy = ref(false),
@@ -69,6 +72,7 @@ async function refreshQuote() {
   }
 }
 onMounted(async () => {
+  await waitForStorefront()
   if (!cart.value.length) return router.replace('/cart')
   if (
     ![
@@ -106,11 +110,11 @@ async function place() {
   const content = JSON.stringify(body)
   let attempt
   try {
-    attempt = JSON.parse(sessionStorage.getItem('jb_order_attempt') || 'null')
+    attempt = JSON.parse(sessionStorage.getItem(attemptKey) || 'null')
   } catch {}
   if (attempt?.content !== content) {
     attempt = { content, key: crypto.randomUUID() }
-    sessionStorage.setItem('jb_order_attempt', JSON.stringify(attempt))
+    sessionStorage.setItem(attemptKey, JSON.stringify(attempt))
   }
   try {
     result.value = await submitOrder({
@@ -119,9 +123,9 @@ async function place() {
       quote_hash: quote.value.quote_hash,
       quote_expires_at: quote.value.quote_expires_at,
     })
-    setCart([])
+    await removePurchased(body.items)
     clearCheckout()
-    sessionStorage.removeItem('jb_order_attempt')
+    sessionStorage.removeItem(attemptKey)
   } catch (e) {
     error.value = orderError(e)
     if ([409, 422].includes(e?.response?.status)) quote.value = null
