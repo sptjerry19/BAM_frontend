@@ -4,7 +4,8 @@ import { resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 import { captureEvidence } from './evidence-screenshot.mjs'
 
-const web = 'http://127.0.0.1:15175'
+const web = process.env.G6_WEB_URL || 'http://127.0.0.1:15175'
+assert.equal(new URL(web).hostname, '127.0.0.1')
 const baseline = 'http://127.0.0.1:15176'
 const api = 'http://127.0.0.1:18085'
 const output = resolve(process.env.G6_REPORTS || '../reports/g6')
@@ -59,6 +60,7 @@ try {
     for (const [key, origin] of [['g5', baseline], ['g6', web]]) {
       const c = await context(390)
       const p = await page(c)
+      await p.addInitScript(() => sessionStorage.setItem('jb_intro_seen', '1'))
       await p.goto(origin, { waitUntil: 'networkidle' })
       await p.locator('#home-brand').waitFor()
       const metrics = await p.evaluate(() => {
@@ -110,6 +112,7 @@ try {
     await session(separate, 'member', '/favorites')
     await separate.getByText('Vợt kiểm thử G0', { exact: true }).waitFor()
     await separate.getByText('Sân kiểm thử G0', { exact: true }).waitFor()
+    await separate.waitForTimeout(400)
     await captureEvidence(separate, resolve(output, 'typed-favorites.png'))
     await otherDevice.close()
 
@@ -170,7 +173,8 @@ try {
     await session(p, 'admin')
     await p.getByRole('heading', { name: 'Độ lấp sân trong kỳ' }).waitFor()
     await p.getByRole('button', { name: 'Xem kỳ' }).click()
-    await p.getByRole('heading', { name: 'Độ lấp sân trong kỳ' }).waitFor()
+    await p.getByText('Thực thu sau hoàn tiền', { exact: true }).waitFor()
+    await p.waitForTimeout(650)
     await captureEvidence(p, resolve(output, 'stats.png'))
     await p.goto(web + '/admin/matches')
     await p.getByRole('button', { name: 'Ghi kết quả' }).click()

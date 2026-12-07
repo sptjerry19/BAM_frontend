@@ -102,11 +102,16 @@ onMounted(load)
             class="admin-row flex items-center gap-3 rounded-xl px-3 py-2.5"
           >
             <img
+              v-if="member.avatar"
               :src="member.avatar"
+              loading="lazy"
               :alt="member.name"
               class="w-10 h-10 rounded-full object-cover shrink-0"
               style="border: 2px solid var(--line)"
             />
+            <span v-else class="w-10 h-10 rounded-full shrink-0 grid place-items-center surface-quiet" aria-hidden="true">
+              <Icon name="user" :size="18" />
+            </span>
             <div class="flex-1 min-w-0">
               <div class="text-[13px] font-semibold truncate">{{ member.name }}</div>
               <div
@@ -164,10 +169,13 @@ onMounted(load)
             style="border: 1px solid var(--line); background: var(--bg-2)"
           >
             <img
+              v-if="productCoverUrl(product)"
               :src="productCoverUrl(product)"
+              loading="lazy"
               :alt="product.name"
               class="w-full h-64 object-cover"
             />
+            <div v-else class="h-64 grid place-items-center product-img-bg" aria-hidden="true"><Icon name="bag" :size="32" /></div>
             <div class="p-3.5">
               <div class="text-[14px] font-semibold truncate">{{ product.name }}</div>
               <div class="mono text-[14px] font-medium mt-1">{{ formatCurrency(product.price) }}</div>

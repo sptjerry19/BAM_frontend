@@ -114,12 +114,14 @@ function onProductClick(p) {
             :transition="{ delay: Math.min(i, 6) * 0.05 }"
           >
             <img
+              v-if="productCoverUrl(p)"
               :src="productCoverUrl(p)"
               :alt="`${p.brand} ${p.name}`"
               class="w-28 shrink-0 object-cover cursor-pointer product-img-bg"
               loading="lazy"
               @click="onProductClick(p)"
             />
+            <span v-else class="w-28 shrink-0 grid place-items-center product-img-bg" aria-hidden="true"><Icon name="bag" :size="24" /></span>
 
             <div class="p-4 flex flex-col flex-1 min-w-0">
               <div class="flex items-start gap-2">
@@ -178,11 +180,13 @@ function onProductClick(p) {
         >
           <div class="relative h-32 overflow-hidden">
             <img
+              v-if="c.image"
               :src="productImageUrl(c.image)"
               :alt="`Sân cầu lông ${c.name}`"
               class="w-full h-full object-cover"
               loading="lazy"
             />
+            <div v-else class="h-full grid place-items-center product-img-bg" aria-hidden="true"><Icon name="court" :size="32" /></div>
             <div
               class="absolute inset-0"
               style="background: linear-gradient(200deg, color-mix(in srgb, var(--bg) 10%, transparent), color-mix(in srgb, var(--bg) 80%, transparent))"

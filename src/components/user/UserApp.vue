@@ -352,15 +352,16 @@ onUnmounted(() => {
             class="flex items-center gap-2 pl-1 pr-2 py-1 rounded-full transition-opacity hover:opacity-70"
             :aria-expanded="accountOpen"
             aria-haspopup="menu"
+            :aria-label="user?.name || t('nav.profile')"
             @click="accountOpen = !accountOpen"
           >
             <img
-              v-if="user"
+              v-if="user?.avatar"
               :src="user.avatar"
               :alt="`Ảnh đại diện của ${user.name}`"
               class="w-8 h-8 rounded-full object-cover"
             />
-            <span v-else class="w-8 h-8 rounded-full skeleton" />
+            <span v-else class="w-8 h-8 rounded-full grid place-items-center surface-quiet" aria-hidden="true"><Icon name="user" :size="18" /></span>
             <Icon name="chevronDown" :size="15" />
           </button>
 
