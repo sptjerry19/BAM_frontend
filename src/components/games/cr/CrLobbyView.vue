@@ -8,7 +8,7 @@ import { useLocale } from '../../../composables/useLocale'
 
 const router = useRouter()
 const { user } = useAuth()
-const { t } = useLocale()
+const { t, locale } = useLocale()
 
 const name = ref(user.value?.name || '')
 const code = ref('')
@@ -86,6 +86,15 @@ async function joinRoom() {
       </div>
     </div>
     <p v-if="error" class="err">{{ error }}</p>
+
+    <!-- A separate app on this origin, so a plain link rather than a route. -->
+    <a class="game-link" href="/badminton/">
+      <span class="eyebrow">{{ locale === 'en' ? '3D badminton' : 'Cầu lông 3D' }}</span>
+      <strong>{{ locale === 'en' ? 'Play Jerry Badminton →' : 'Vào chơi Jerry Badminton →' }}</strong>
+      <span class="hint">
+        {{ locale === 'en' ? 'Uses your Jbam account.' : 'Dùng luôn tài khoản Jbam của bạn.' }}
+      </span>
+    </a>
   </section>
 </template>
 
@@ -152,6 +161,21 @@ input {
 }
 .btn-secondary {
   border: 1px solid var(--line);
+}
+.game-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 2rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
+}
+.game-link .hint {
+  font-size: 0.85rem;
+  color: var(--text-2);
 }
 .err {
   color: #c2410c;

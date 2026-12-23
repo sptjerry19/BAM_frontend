@@ -7,15 +7,34 @@ import {
   forgotPassword as apiForgot,
   resetPassword as apiReset,
 } from '../api'
-import { TOKEN_KEY } from '../api/client'
-import api from '../api/client'
+import { TOKEN_KEY, renewSession, tokenClaims } from '../api/client'
 
 const USER_KEY = 'bm_user'
 
-const token = ref(localStorage.getItem(TOKEN_KEY) || '')
+const token = ref(readStoredToken())
 const user = ref(readStoredUser())
 const bootstrapped = ref(false)
 const loading = ref(false)
+
+/** Last account this tab showed, to spot another tab switching accounts. */
+let accountId = user.value?.id ?? null
+let adoptTimer
+
+function readStoredToken() {
+  return localStorage.getItem(TOKEN_KEY) || ''
+}
+
+/** False when the profile belongs to another account than the token. */
+function matches(nextToken, nextUser) {
+  const sub = tokenClaims(nextToken)?.sub
+  return sub == null || String(sub) === String(nextUser.id)
+}
+
+function publish(nextToken, nextUser) {
+  token.value = nextToken
+  if (JSON.stringify(user.value) !== JSON.stringify(nextUser)) user.value = nextUser
+  if (nextUser) accountId = nextUser.id
+}
 
 function readStoredUser() {
   try {
@@ -27,8 +46,7 @@ function readStoredUser() {
 }
 
 function persist(nextToken, nextUser) {
-  token.value = nextToken || ''
-  user.value = nextUser || null
+  publish(nextToken || '', nextUser || null)
   if (nextToken) localStorage.setItem(TOKEN_KEY, nextToken)
   else localStorage.removeItem(TOKEN_KEY)
   if (nextUser) localStorage.setItem(USER_KEY, JSON.stringify(nextUser))
@@ -42,6 +60,45 @@ function applyAuthPayload(payload) {
 
 function clearAuth() {
   persist('', null)
+}
+
+/** Saves a fetched or edited profile, unless the stored session is no longer its owner's. */
+function persistUser(nextUser) {
+  const current = readStoredToken()
+  if (current && nextUser && matches(current, nextUser)) persist(current, nextUser)
+}
+
+/** Follows what another tab (web or game) stored. Only reads, so tabs cannot echo. */
+function syncFromStorage() {
+  clearTimeout(adoptTimer)
+  const nextToken = readStoredToken()
+  const nextUser = readStoredUser()
+  if (!nextToken) {
+    if (!token.value && !user.value) return
+    publish('', null)
+    window.dispatchEvent(new CustomEvent('auth:logout'))
+    return
+  }
+  if (nextUser && matches(nextToken, nextUser)) {
+    const switched = accountId != null && accountId !== nextUser.id
+    publish(nextToken, nextUser)
+    // Views hold the previous account's data: start them over.
+    if (switched) window.location.reload()
+    return
+  }
+  // Token and profile are written one after the other: show nobody until they agree.
+  publish('', null)
+  adoptTimer = setTimeout(async () => {
+    try {
+      const me = await getMe()
+      const current = readStoredToken()
+      if (!current || !matches(current, me)) return
+      localStorage.setItem(USER_KEY, JSON.stringify(me))
+      syncFromStorage()
+    } catch {
+      /* the next storage event or reload settles it */
+    }
+  }, 1000)
 }
 
 function apiErrorMessage(err, fallback = 'Đã có lỗi xảy ra') {
@@ -68,10 +125,10 @@ export function useAuth() {
       return
     }
     try {
-      const me = await getMe()
-      persist(token.value, me)
+      // An expired session is renewed by the API client on the way.
+      persistUser(await getMe())
     } catch {
-      clearAuth()
+      /* the client drops refused sessions; anything else keeps the session */
     } finally {
       bootstrapped.value = true
     }
@@ -108,14 +165,13 @@ export function useAuth() {
   }
 
   function replaceUser(nextUser) {
-    persist(token.value, nextUser)
+    persistUser(nextUser)
   }
 
+  /** Renews the session; rejects, keeping it, when the server cannot be reached. */
   async function refreshAuth() {
-    const refreshingToken = token.value
-    const response = await api.post('/refresh')
-    if (token.value !== refreshingToken) return user.value
-    return applyAuthPayload(response.data)
+    await renewSession(readStoredToken())
+    return user.value
   }
 
   async function forgotPassword(email) {
@@ -160,6 +216,15 @@ export function useAuth() {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('auth:logout', () => {
-    clearAuth()
+    // Storage is already cleared by whoever signed out; writing here could undo a newer sign-in.
+    if (!readStoredToken()) publish('', null)
+  })
+  window.addEventListener('auth:renewed', syncFromStorage)
+  window.addEventListener('storage', (event) => {
+    if (event.key === null || event.key === TOKEN_KEY || event.key === USER_KEY) syncFromStorage()
+  })
+  // A page restored from the back/forward cache has missed storage events.
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) syncFromStorage()
   })
 }

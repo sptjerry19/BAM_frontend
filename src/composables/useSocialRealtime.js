@@ -1,7 +1,7 @@
 import { ref, watch, effectScope } from 'vue'
 import Echo from 'laravel-echo'
 import Pusher from 'pusher-js'
-import api from '../api/client'
+import api, { tokenClaims } from '../api/client'
 import { useAuth } from './useAuth'
 
 const status = ref('disconnected')
@@ -28,38 +28,27 @@ export function useSocialRealtime() {
           connectionError.value = ''
           if (!jwt || !id) return
           status.value = 'connecting'
-          let refreshTimer, expiryTimer
-          try {
-            const expiry =
-              JSON.parse(
-                atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')),
-              ).exp * 1000
-            const refresh = async () => {
-              try {
-                await refreshAuth()
-              } catch {
-                if (current === generation && Date.now() < expiry)
-                  refreshTimer = setTimeout(refresh, 5000)
-              }
-            }
-            refreshTimer = setTimeout(
-              refresh,
-              Math.max(1000, expiry - Date.now() - 60000),
-            )
-            expiryTimer = setTimeout(
-              () => {
-                if (current === generation) clearAuth()
-              },
-              Math.max(0, expiry - Date.now()),
-            )
-            onCleanup(() => {
-              clearTimeout(refreshTimer)
-              clearTimeout(expiryTimer)
-            })
-          } catch {
+          const claims = tokenClaims(jwt)
+          if (!claims?.exp) {
             clearAuth()
             return
           }
+          // Only a refused renewal ends the session; an expired token can still be renewed.
+          const expiry = claims.exp * 1000
+          let refreshTimer
+          const refresh = async () => {
+            try {
+              await refreshAuth()
+            } catch {
+              if (current === generation)
+                refreshTimer = setTimeout(refresh, Date.now() < expiry ? 5000 : 30000)
+            }
+          }
+          refreshTimer = setTimeout(
+            refresh,
+            Math.max(1000, expiry - Date.now() - 60000),
+          )
+          onCleanup(() => clearTimeout(refreshTimer))
           const key = import.meta.env.VITE_REVERB_APP_KEY
           if (!key) {
             status.value = 'unconfigured'
@@ -145,16 +134,18 @@ export function useSocialRealtime() {
         { immediate: true },
       ),
     )
-    // Revalidate the JWT on each reconnect/foreground. Channel authorization is
-    // not re-run by the server for each frame of an existing connection.
+    // Revalidate the JWT on each reconnect/foreground (also after sleep). Channel
+    // authorization is not re-run by the server for each frame of a connection.
+    // The API client renews an expired token and signs out a refused one.
     const onFocus = () => {
-      if (token.value)
-        api.get('/me').catch((e) => {
-          if (e.response?.status === 401) clearAuth()
-        })
+      if (token.value) api.get('/me').catch(() => {})
     }
     window.addEventListener('focus', onFocus)
-    removeFocusListener = () => window.removeEventListener('focus', onFocus)
+    window.addEventListener('online', onFocus)
+    removeFocusListener = () => {
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('online', onFocus)
+    }
   }
   return {
     status,
