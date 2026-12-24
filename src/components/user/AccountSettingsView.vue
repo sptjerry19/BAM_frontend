@@ -1,9 +1,11 @@
 <script setup>
 import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuth } from '../../composables/useAuth'
 import { updateProfile } from '../../api'
 import '../../styles/social.css'
-const { user, replaceUser, apiErrorMessage } = useAuth()
+const router = useRouter()
+const { user, replaceUser, clearAuth, apiErrorMessage } = useAuth()
 const form = ref({
     name: user.value?.name || '',
     email: user.value?.email || '',
@@ -20,7 +22,14 @@ async function save() {
   error.value = ''
   notice.value = ''
   try {
-    replaceUser(await updateProfile(form.value))
+    const passwordChanged = Boolean(form.value.password)
+    const updated = await updateProfile(form.value)
+    if (passwordChanged) {
+      clearAuth()
+      await router.replace({ name: 'login', query: { reason: 'password-changed' } })
+      return
+    }
+    replaceUser(updated)
     form.value.current_password = ''
     form.value.password = ''
     form.value.password_confirmation = ''

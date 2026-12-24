@@ -284,10 +284,10 @@ onUnmounted(() => {
     </div>
 
     <header v-if="route.name !== 'portfolio'" class="top-nav">
-      <div class="shell flex items-center gap-5 h-[60px] md:h-[64px]">
+      <div class="shell flex items-center gap-2 md:gap-5 h-[60px] md:h-[64px]">
         <button
           type="button"
-          class="icon-btn md:hidden border-0 bg-transparent"
+          class="icon-btn shrink-0 md:hidden border-0 bg-transparent"
           :aria-label="t('nav.openMenu')"
           @click.stop="menuOpen = true"
         >
@@ -299,12 +299,12 @@ onUnmounted(() => {
           class="shrink-0"
           :aria-label="t('nav.homeAria')"
         >
-          <span class="font-heading text-[22px] md:text-[24px] font-bold tracking-tight">
+          <span class="font-heading text-[20px] sm:text-[22px] md:text-[24px] font-bold tracking-tight">
             JBadminton
           </span>
         </RouterLink>
 
-        <nav class="hidden md:flex items-center gap-8 ml-8" :aria-label="t('nav.mainNav')">
+        <nav class="hidden md:flex min-w-0 overflow-x-auto items-center gap-4 xl:gap-8 ml-4 xl:ml-8" :aria-label="t('nav.mainNav')">
           <RouterLink
             v-for="item in navItems.filter((n) => n.name !== 'home')"
             :key="item.name"
@@ -324,14 +324,9 @@ onUnmounted(() => {
 
         <div class="flex-1" />
 
-        <div class="md:hidden flex items-center gap-2">
-          <LocaleToggle />
-          <ThemeToggle />
-        </div>
-
         <RouterLink
           :to="{ name: 'favorites' }"
-          class="icon-btn border-0 bg-transparent"
+          class="icon-btn shrink-0 border-0 bg-transparent"
           :aria-label="t('nav.favoritesAria', { n: favorites.length })"
         >
           <Icon name="heart" :size="20" />
@@ -340,7 +335,7 @@ onUnmounted(() => {
 
         <RouterLink
           :to="{ name: 'cart' }"
-          class="icon-btn border-0 bg-transparent"
+          class="icon-btn shrink-0 border-0 bg-transparent"
           :aria-label="t('nav.cartAria', { n: cartCount })"
         >
           <Icon name="bag" :size="20" />
@@ -494,6 +489,11 @@ onUnmounted(() => {
           >
             <Icon name="close" :size="18" />
           </button>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3" style="border-bottom: 1px solid var(--line)">
+          <LocaleToggle />
+          <ThemeToggle />
         </div>
 
         <nav class="flex-1 p-3 space-y-1 overflow-y-auto" :aria-label="t('nav.mobileNav')">

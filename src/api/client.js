@@ -4,8 +4,10 @@ const TOKEN_KEY = 'bm_token'
 const USER_KEY = 'bm_user'
 /** Web Locks name shared by every same-origin tab that renews the session. */
 const RENEW_LOCK = 'bm-auth-refresh'
+/** Signing in or recovering a password never carries the stored session. */
+const SIGN_IN_ENDPOINTS = /^\/?(login|register|forgot-password|reset-password)(?:[/?#]|$)/
 /** A 401 from these says nothing about the stored session. */
-const PUBLIC_ENDPOINTS = /^\/?(login|register|forgot-password|reset-password)(?:[/?]|$)|\/games\/cr\//
+const PUBLIC_ENDPOINTS = /^\/?(login|register|forgot-password|reset-password)(?:[/?#]|$)|\/games\/cr\//
 
 /** Decodes the JWT payload without verifying it; null when unreadable. */
 export function tokenClaims(token) {
@@ -24,7 +26,7 @@ const api = axios.create({
 })
 
 api.interceptors.request.use((config) => {
-  const token = storedToken()
+  const token = SIGN_IN_ENDPOINTS.test(String(config.url || '')) ? '' : storedToken()
   if (token) config.headers.Authorization = `Bearer ${token}`
   else delete config.headers.Authorization
   config.sentToken = token
