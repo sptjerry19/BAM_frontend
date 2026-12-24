@@ -18,11 +18,30 @@ export const STATUS_LABELS = {
   cancelled: 'Đã hủy',
 }
 
+export const PUBLICATION_LABELS = {
+  pending: 'Chờ gửi',
+  sending: 'Đang gửi',
+  processing: 'TikTok đang xử lý',
+  published: 'Đã đăng',
+  unknown: 'Chưa rõ kết quả',
+  failed: 'Lỗi',
+  blocked: 'Bị chặn quyền',
+  missed: 'Lỡ giờ',
+  cancelled: 'Đã bỏ',
+}
+
+export const PRIVACY_LABELS = {
+  PUBLIC_TO_EVERYONE: 'Mọi người',
+  MUTUAL_FOLLOW_FRIENDS: 'Bạn bè',
+  FOLLOWER_OF_CREATOR: 'Người theo dõi',
+  SELF_ONLY: 'Chỉ mình tôi',
+}
+
 export const SLOT_LABELS = { news: 'Tin tức', equipment: 'Trang bị', tutorial: 'Kỹ thuật', meme: 'Meme' }
 
 const TONE = {
   good: ['ready', 'scheduled', 'published', 'measured', 'succeeded'],
-  warn: ['needs_review', 'blocked', 'publish_unknown', 'reconciliation', 'running', 'pending'],
+  warn: ['needs_review', 'blocked', 'publish_unknown', 'reconciliation', 'running', 'pending', 'unknown', 'missed', 'sending', 'processing'],
   bad: ['failed'],
 }
 const COLORS = { good: '#84cc16', warn: '#facc15', bad: '#ef4444', neutral: '#64748b' }
