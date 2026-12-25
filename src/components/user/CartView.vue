@@ -3,6 +3,7 @@ import { ref, inject, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { motion, AnimatePresence } from 'motion-v'
 import { getProductsByIds } from '../../api'
+import { MAX_QUANTITY } from '../../composables/useCheckout'
 import Icon from '../common/Icon.vue'
 import { formatCurrency, productCoverUrl } from '../../utils/labels'
 
@@ -56,6 +57,10 @@ function updateQty(productId, delta) {
       ),
     )
   }
+}
+
+function maxQty(product) {
+  return Math.min(MAX_QUANTITY, product.stock ?? MAX_QUANTITY)
 }
 
 function removeItem(productId) {
@@ -140,8 +145,10 @@ function backToShop() {
                 <span class="mono w-7 text-center text-[13px]">{{ qty }}</span>
                 <button
                   type="button"
-                  class="w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-white/5"
+                  class="w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-white/5 disabled:opacity-35 disabled:cursor-not-allowed"
                   :aria-label="`Tăng số lượng ${product.name}`"
+                  :disabled="qty >= maxQty(product)"
+                  :title="qty >= maxQty(product) ? `Tối đa ${maxQty(product)} sản phẩm` : undefined"
                   @click="updateQty(productId, 1)"
                 >
                   <Icon name="plus" :size="15" />

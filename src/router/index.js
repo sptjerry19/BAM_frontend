@@ -30,6 +30,7 @@ import AdminApp from '../components/admin/AdminApp.vue'
 import AdminDashboard from '../components/admin/AdminDashboard.vue'
 import CourtsManager from '../components/admin/CourtsManager.vue'
 import ProductsManager from '../components/admin/ProductsManager.vue'
+import OrdersManager from '../components/admin/OrdersManager.vue'
 import MembersManager from '../components/admin/MembersManager.vue'
 import NewsManager from '../components/admin/NewsManager.vue'
 import SocialReportsView from '../components/admin/SocialReportsView.vue'
@@ -217,6 +218,12 @@ const routes = [
         name: 'admin-products',
         component: ProductsManager,
         meta: { title: 'Sản phẩm' },
+      },
+      {
+        path: 'orders',
+        name: 'admin-orders',
+        component: OrdersManager,
+        meta: { title: 'Đơn hàng' },
       },
       {
         path: 'members',

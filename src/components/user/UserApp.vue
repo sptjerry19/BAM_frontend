@@ -9,6 +9,7 @@ import { useAuth } from '../../composables/useAuth'
 import { useLocale } from '../../composables/useLocale'
 import { useSocialRealtime } from '../../composables/useSocialRealtime'
 import { useDialogFocus } from '../../composables/useDialogFocus'
+import { MAX_QUANTITY } from '../../composables/useCheckout'
 import { social } from '../../api/social'
 import Icon from '../common/Icon.vue'
 import ThemeToggle from '../common/ThemeToggle.vue'
@@ -87,7 +88,7 @@ const cartCount = computed(() => cart.value.reduce((s, i) => s + i.qty, 0))
 
 function addToCart(productId) {
   const existing = cart.value.find((i) => i.productId === productId)
-  if (existing) existing.qty++
+  if (existing) existing.qty = Math.min(existing.qty + 1, MAX_QUANTITY)
   else cart.value.push({ productId, qty: 1 })
 }
 

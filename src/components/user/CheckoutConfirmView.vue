@@ -153,8 +153,8 @@ async function placeOrder() {
     ordered.value = true
   } catch (err) {
     submitError.value =
-      err?.api?.message
-      || Object.values(err?.api?.errors || {})?.[0]?.[0]
+      Object.values(err?.api?.errors || {})?.[0]?.[0]
+      || err?.api?.message
       || 'Chúng tôi chưa gửi được đơn hàng. Vui lòng thử lại sau ít phút.'
   } finally {
     submitting.value = false
@@ -185,6 +185,9 @@ function backToShop() {
     </p>
     <p v-if="orderResult?.id" class="mono mt-5 text-[13px]" style="color: var(--text-3)">
       Mã đơn: {{ orderResult.id }}
+    </p>
+    <p v-if="orderResult?.hold_until" class="mt-2 text-[13px]" style="color: var(--text-3)">
+      Hàng được giữ cho bạn đến {{ new Date(orderResult.hold_until).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) }}.
     </p>
     <button type="button" class="btn-primary px-7 py-3.5 rounded-2xl text-[15px] mt-8" @click="backToShop">
       Tiếp tục mua sắm

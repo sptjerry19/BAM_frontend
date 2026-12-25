@@ -23,6 +23,9 @@ export const PAYMENT_METHODS = [
   },
 ]
 
+/** Pieces of one product in one order; the server refuses more (config/orders.php). */
+export const MAX_QUANTITY = 10
+
 /** Demo vouchers for UI only — replace with API later. */
 export const DEMO_VOUCHERS = [
   {

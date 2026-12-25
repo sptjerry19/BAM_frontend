@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { motion, AnimatePresence } from 'motion-v'
 import { useAuth } from '../../composables/useAuth'
+import { usePendingOrders } from '../../composables/usePendingOrders'
 import Icon from '../common/Icon.vue'
 import ThemeToggle from '../common/ThemeToggle.vue'
 import LocaleToggle from '../common/LocaleToggle.vue'
@@ -10,6 +11,8 @@ import LocaleToggle from '../common/LocaleToggle.vue'
 const route = useRoute()
 const router = useRouter()
 const { logout } = useAuth()
+const { pendingOrders, refreshPendingOrders } = usePendingOrders()
+let pendingTimer
 
 const menuOpen = ref(false)
 const isMobile = ref(false)
@@ -18,6 +21,7 @@ const navItems = [
   { name: 'admin-dashboard', label: 'Tổng quan', icon: 'chart' },
   { name: 'admin-courts', label: 'Quản lý sân', icon: 'court' },
   { name: 'admin-products', label: 'Sản phẩm', icon: 'bag' },
+  { name: 'admin-orders', label: 'Đơn hàng', icon: 'tag' },
   { name: 'admin-members', label: 'Thành viên', icon: 'user' },
   { name: 'admin-news', label: 'Tin tức', icon: 'news' },
   { name: 'admin-social-reports', label: 'Báo cáo cộng đồng', icon: 'user' },
@@ -53,10 +57,13 @@ watch(
 onMounted(() => {
   checkMobile()
   window.addEventListener('resize', checkMobile)
+  refreshPendingOrders()
+  pendingTimer = setInterval(refreshPendingOrders, 60_000)
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', checkMobile)
+  clearInterval(pendingTimer)
   document.body.classList.remove('is-locked')
 })
 </script>
@@ -91,6 +98,11 @@ onUnmounted(() => {
         >
           <Icon :name="item.icon" :size="18" />
           <span>{{ item.label }}</span>
+          <span
+            v-if="item.name === 'admin-orders' && pendingOrders"
+            class="admin-badge admin-badge--warn mono ml-auto"
+            :title="`${pendingOrders} đơn chờ xác nhận`"
+          >{{ pendingOrders }}</span>
         </RouterLink>
       </nav>
 
@@ -158,6 +170,11 @@ onUnmounted(() => {
           >
             <Icon :name="item.icon" :size="18" />
             <span>{{ item.label }}</span>
+          <span
+            v-if="item.name === 'admin-orders' && pendingOrders"
+            class="admin-badge admin-badge--warn mono ml-auto"
+            :title="`${pendingOrders} đơn chờ xác nhận`"
+          >{{ pendingOrders }}</span>
           </RouterLink>
         </nav>
 

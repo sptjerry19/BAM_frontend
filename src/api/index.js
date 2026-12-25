@@ -122,6 +122,13 @@ export const deleteMember = (id) => api.delete(`${AUTH}/members/${id}`)
 
 export const createBooking = (data) => api.post(`${AUTH}/bookings`, data).then((r) => r.data)
 export const createOrder = (data) => api.post(`${AUTH}/orders`, data).then((r) => r.data)
+export const getOrders = (params = {}) =>
+  api.get(`${AUTH}/orders`, { params }).then((r) => ({
+    data: Array.isArray(r.data) ? r.data : [],
+    pagination: r.api?.meta?.pagination ?? null,
+  }))
+export const updateOrderStatus = (id, status, note = null) =>
+  api.patch(`${AUTH}/orders/${id}/status`, { status, note }).then((r) => r.data)
 
 export const getProduct = (id) => api.get(`${AUTH}/products/${id}`).then((r) => r.data)
 
