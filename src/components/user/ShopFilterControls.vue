@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import { formatCurrency } from '../../utils/labels'
 
 const props = defineProps({
   modelValue: { type: Object, required: true },
@@ -18,28 +19,49 @@ function set(key, value) {
   emit('update:modelValue', { ...props.modelValue, [key]: value })
 }
 
-const validPrice = value => value === '' || (Number.isInteger(Number(value)) && Number(value) >= 0 && Number(value) <= 2147483647)
-const valid = computed(() => {
-  const { min, max } = props.modelValue
-  return validPrice(min) && validPrice(max) && (min === '' || max === '' || Number(min) <= Number(max))
-})
+const rangeMax = 5_000_000
+const rangeStep = 10_000
+const clampPrice = (value, fallback) => {
+  if (value === '') return fallback
+  const number = Number(value)
+  return Number.isFinite(number) ? Math.max(0, Math.min(rangeMax, number)) : fallback
+}
+const low = computed(() => Math.min(clampPrice(props.modelValue.min, 0), clampPrice(props.modelValue.max, rangeMax)))
+const high = computed(() => Math.max(low.value, clampPrice(props.modelValue.max, rangeMax)))
+const trackStyle = computed(() => ({
+  left: `${100 * low.value / rangeMax}%`,
+  right: `${100 * (rangeMax - high.value) / rangeMax}%`,
+}))
+
+function setRange(handle, event) {
+  const next = clampPrice(event.target.value, handle === 'min' ? low.value : high.value)
+  const min = handle === 'min' ? Math.min(next, high.value) : low.value
+  const max = handle === 'max' ? Math.max(next, low.value) : high.value
+  event.target.value = String(handle === 'min' ? min : max)
+  emit('update:modelValue', {
+    ...props.modelValue,
+    min,
+    max,
+  })
+}
 </script>
 
 <template>
-  <form class="shop-filter-controls" @submit.prevent="valid && $emit('apply')">
+  <form class="shop-filter-controls" @submit.prevent="$emit('apply', { ...modelValue, min: low, max: high })">
     <div class="plp__filter-block">
       <h2>Khoảng giá</h2>
-      <div class="price-inputs">
-        <label>
-          <span>Giá từ (₫)</span>
-          <input class="input-field w-full rounded-xl px-3 py-2 text-sm" type="number" min="0" max="2147483647" step="1" placeholder="Tối thiểu" :value="modelValue.min" @input="set('min', $event.target.value)" />
-        </label>
-        <label>
-          <span>Đến (₫)</span>
-          <input class="input-field w-full rounded-xl px-3 py-2 text-sm" type="number" min="0" max="2147483647" step="1" placeholder="Tối đa" :value="modelValue.max" @input="set('max', $event.target.value)" />
-        </label>
+      <div class="price-range-labels">
+        <span>{{ formatCurrency(low) }}</span>
+        <span>{{ formatCurrency(high) }}</span>
       </div>
-      <p v-if="!valid" class="price-error" role="alert">Giá phải là số nguyên không âm; giá từ không được lớn hơn giá đến.</p>
+      <div class="price-range" role="group" aria-label="Khoảng giá từ 0 đến 5 triệu đồng">
+        <div class="price-range-track" aria-hidden="true">
+          <span :style="trackStyle" />
+        </div>
+        <input class="price-range-input price-range-low" :class="{ 'is-raised': low >= rangeMax / 2 }" type="range" min="0" :max="rangeMax" :step="rangeStep" :value="low" aria-label="Giá tối thiểu" :aria-valuetext="formatCurrency(low)" @input="setRange('min', $event)" />
+        <input class="price-range-input price-range-high" type="range" min="0" :max="rangeMax" :step="rangeStep" :value="high" aria-label="Giá tối đa" :aria-valuetext="formatCurrency(high)" @input="setRange('max', $event)" />
+      </div>
+      <div class="price-range-limits" aria-hidden="true"><span>0 ₫</span><span>5 triệu ₫</span></div>
     </div>
     <div class="plp__filter-block">
       <h2>Sản phẩm</h2>
@@ -57,7 +79,7 @@ const valid = computed(() => {
       </button>
     </div>
     <div class="filter-actions">
-      <button type="submit" class="btn-primary px-4 py-2.5 text-sm" :disabled="!valid">Áp dụng</button>
+      <button type="submit" class="btn-primary px-4 py-2.5 text-sm">Áp dụng</button>
       <button type="button" class="btn-text text-sm" @click="$emit('reset')">Xóa bộ lọc</button>
     </div>
   </form>
@@ -66,10 +88,22 @@ const valid = computed(() => {
 <style scoped>
 .shop-filter-controls { display: grid; gap: 16px; margin-top: 16px; }
 .plp__filter-block { border-top: 1px solid var(--line); padding-top: 16px; }
-.price-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.price-inputs label { min-width: 0; font-size: 12px; color: var(--text-2); }
-.price-inputs label span { display: block; margin-bottom: 6px; }
-.price-inputs input { min-width: 0; }
-.price-error { color: var(--text-2); font-size: 12px; margin-top: 8px; }
+.price-range-labels, .price-range-limits { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; }
+.price-range-labels { color: var(--text); font-weight: 600; }
+.price-range-limits { color: var(--text-3); }
+.price-range { position: relative; height: 36px; margin: 4px 0; }
+.price-range-track { position: absolute; left: 11px; right: 11px; top: 50%; height: 4px; transform: translateY(-50%); background: var(--line-2); border-radius: var(--r-pill); }
+.price-range-track span { position: absolute; height: 100%; background: var(--text); border-radius: inherit; }
+.price-range-input { position: absolute; inset: 0; width: 100%; min-width: 0; height: 100%; appearance: none; -webkit-appearance: none; background: transparent; margin: 0; pointer-events: none; outline: none; touch-action: none; }
+.price-range-low { z-index: 2; }
+.price-range-high { z-index: 3; }
+.price-range-low.is-raised { z-index: 4; }
+.price-range-input:focus-visible { z-index: 5; }
+.price-range-input::-webkit-slider-runnable-track { background: transparent; height: 4px; }
+.price-range-input::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; margin-top: -9px; background: var(--bg); border: 2px solid var(--text); box-shadow: 0 0 0 1px var(--bg); pointer-events: auto; cursor: ew-resize; }
+.price-range-input::-moz-range-track { background: transparent; height: 4px; }
+.price-range-input::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--bg); border: 2px solid var(--text); pointer-events: auto; cursor: ew-resize; }
+.price-range-input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--text); outline-offset: 3px; }
+.price-range-input:focus-visible::-moz-range-thumb { outline: 2px solid var(--text); outline-offset: 3px; }
 .filter-actions { display: grid; gap: 10px; justify-items: stretch; }
 </style>
