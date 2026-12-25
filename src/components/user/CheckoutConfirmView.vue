@@ -143,11 +143,9 @@ async function placeOrder() {
       shipping_address: checkout.value.address,
       note: checkout.value.note || null,
       payment_method: checkout.value.payment_method,
-      status: 'pending',
       items: cartProducts.value.map((i) => ({
         product_id: i.productId,
         qty: i.qty,
-        price: i.product.price,
       })),
     })
     setCart([])
