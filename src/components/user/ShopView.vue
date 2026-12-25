@@ -7,6 +7,7 @@ import { useRouter } from 'vue-router'
 import { getProducts } from '../../api'
 import Icon from '../common/Icon.vue'
 import CategoryDropdown from './CategoryDropdown.vue'
+import ShopFilterControls from './ShopFilterControls.vue'
 import { categoryLabels, formatCurrency, productCoverUrl } from '../../utils/labels'
 
 const router = useRouter()
@@ -24,6 +25,9 @@ const perPage = ref(12)
 const loading = ref(true)
 const addedId = ref(null)
 const filtersOpen = ref(false)
+const emptyProductFilters = () => ({ min: '', max: '', hot: false, sale: false, sort: '' })
+const draftFilters = ref(emptyProductFilters())
+const appliedFilters = ref(emptyProductFilters())
 const pagination = ref({
   current_page: 1,
   per_page: 12,
@@ -144,8 +148,10 @@ const countLabel = computed(() => {
 })
 
 let searchTimer = null
+let loadSequence = 0
 
 async function loadProducts() {
+  const sequence = ++loadSequence
   loading.value = true
   try {
     const category = apiCategoryFromFilter(filter.value)
@@ -153,14 +159,20 @@ async function loadProducts() {
       page: page.value,
       per_page: perPage.value,
       ...(searchQuery.value ? { search: searchQuery.value } : {}),
+      ...(appliedFilters.value.min !== '' ? { min_price: Number(appliedFilters.value.min) } : {}),
+      ...(appliedFilters.value.max !== '' ? { max_price: Number(appliedFilters.value.max) } : {}),
+      ...(appliedFilters.value.hot ? { hot: 1 } : {}),
+      ...(appliedFilters.value.sale ? { on_sale: 1 } : {}),
+      ...(appliedFilters.value.sort ? { sort: appliedFilters.value.sort } : {}),
     })
+    if (sequence !== loadSequence) return
     products.value = res.data
     if (res.pagination) {
       pagination.value = res.pagination
       page.value = res.pagination.current_page
     }
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
@@ -211,7 +223,16 @@ onUnmounted(() => {
   document.body.classList.remove('is-locked')
 })
 
+function applyProductFilters() {
+  appliedFilters.value = { ...draftFilters.value }
+  page.value = 1
+  filtersOpen.value = false
+  loadProducts()
+}
+
 function resetFilters() {
+  draftFilters.value = emptyProductFilters()
+  appliedFilters.value = emptyProductFilters()
   filter.value = 'all'
   search.value = ''
   searchQuery.value = ''
@@ -292,6 +313,7 @@ function discountPct(p) {
             @update:model-value="setFilter"
           />
         </div>
+        <ShopFilterControls v-model="draftFilters" @apply="applyProductFilters" @reset="resetFilters" />
       </aside>
 
       <!-- Mobile sheet: Teleport escapes transformed parents (route motion) -->
@@ -323,6 +345,7 @@ function discountPct(p) {
                 @update:model-value="setFilter"
               />
             </div>
+            <ShopFilterControls v-model="draftFilters" @apply="applyProductFilters" @reset="resetFilters" />
           </div>
         </div>
       </Teleport>
@@ -453,3 +476,9 @@ function discountPct(p) {
     </div>
   </div>
 </template>
+
+<style scoped>
+@media (min-width: 900px) {
+  .plp__filters { max-height: calc(100dvh - 104px); overflow-y: auto; padding-right: 6px; scrollbar-width: thin; }
+}
+</style>
