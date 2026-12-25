@@ -223,8 +223,9 @@ onUnmounted(() => {
   document.body.classList.remove('is-locked')
 })
 
-function applyProductFilters() {
-  appliedFilters.value = { ...draftFilters.value }
+function applyProductFilters(next) {
+  draftFilters.value = { ...next }
+  appliedFilters.value = { ...next }
   page.value = 1
   filtersOpen.value = false
   loadProducts()
@@ -478,7 +479,15 @@ function discountPct(p) {
 </template>
 
 <style scoped>
+@media (max-width: 899px) {
+  .plp__tools { width: 100%; }
+  .plp__search { flex: 0 0 100%; width: 100%; min-width: 0; }
+  .plp__search input { min-width: 0; }
+}
 @media (min-width: 900px) {
   .plp__filters { max-height: calc(100dvh - 104px); overflow-y: auto; padding-right: 6px; scrollbar-width: thin; }
+  .plp__tools { flex: 0 1 460px; max-width: 100%; }
+  .plp__search { width: 100%; min-width: 0; }
+  .plp__search input { min-width: 0; }
 }
 </style>
