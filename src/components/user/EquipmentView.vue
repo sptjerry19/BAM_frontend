@@ -1,5 +1,5 @@
 <script setup>
-import { ref, inject, onMounted, onUnmounted, computed, watch } from 'vue'
+import { ref, inject, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
 import { motion, AnimatePresence } from 'motion-v'
 import {
   getProducts,
@@ -11,7 +11,7 @@ import {
 import Stars from '../common/Stars.vue'
 import FormField from '../common/FormField.vue'
 import Icon from '../common/Icon.vue'
-import { categoryLabels, formatCurrency, catIcons, productImageUrl } from '../../utils/labels'
+import { categoryLabels, formatCurrency, catIcons, productImageUrl, productCoverUrl } from '../../utils/labels'
 
 const emit = defineEmits(['go-shop'])
 
@@ -27,16 +27,15 @@ const customItems = ref([])
 const showForm = ref(false)
 const showPicker = ref(false)
 const pickerSearch = ref('')
+const pickerCategory = ref('')
 const pickerQuery = ref('')
 const pickerPage = ref(1)
 const pickerLoading = ref(false)
 const pickerProducts = ref([])
-const pickerPagination = ref({
-  current_page: 1,
-  last_page: 1,
-  total: 0,
-  has_more_pages: false,
-})
+const pickerImageErrors = ref(new Set())
+const pickerHasMore = ref(true)
+const pickerError = ref(false)
+const pickerScroll = ref(null)
 const submitting = ref(false)
 const formError = ref('')
 const attachingId = ref(null)
@@ -72,17 +71,52 @@ const availableProducts = computed(() =>
   pickerProducts.value.filter((p) => !ownedIds.value.has(String(p.id))),
 )
 
-const pickerPageNumbers = computed(() => {
-  const last = pickerPagination.value.last_page || 1
-  const current = pickerPagination.value.current_page || 1
-  const windowSize = 5
-  let start = Math.max(1, current - Math.floor(windowSize / 2))
-  const end = Math.min(last, start + windowSize - 1)
-  start = Math.max(1, end - windowSize + 1)
-  const pages = []
-  for (let i = start; i <= end; i++) pages.push(i)
-  return pages
+const virtualTop = ref(0)
+const virtualViewport = ref(800)
+const virtualWidth = ref(900)
+const virtualColumns = ref(4)
+const virtualGap = ref(12)
+const virtualCardHeight = computed(() => {
+  const cellWidth = (virtualWidth.value - (virtualColumns.value - 1) * virtualGap.value) / virtualColumns.value
+  return Math.ceil(Math.max(100, cellWidth) / (virtualColumns.value === 2 ? 1 : 1.15) + (virtualColumns.value === 2 ? 88 : 98))
 })
+const virtualStride = computed(() => virtualCardHeight.value + virtualGap.value)
+const virtualRows = computed(() => Math.ceil(availableProducts.value.length / virtualColumns.value))
+const virtualStart = computed(() => Math.min(Math.max(0, virtualRows.value - 1), Math.max(0, Math.floor(virtualTop.value / virtualStride.value) - 2)))
+const virtualEnd = computed(() => Math.min(virtualRows.value, Math.max(virtualStart.value + 1, Math.ceil((virtualTop.value + virtualViewport.value) / virtualStride.value) + 2)))
+const visibleProducts = computed(() => availableProducts.value.slice(virtualStart.value * virtualColumns.value, virtualEnd.value * virtualColumns.value))
+const virtualGridStyle = computed(() => ({
+  '--equipment-columns': virtualColumns.value,
+  '--equipment-gap': virtualGap.value + 'px',
+  '--equipment-card-height': virtualCardHeight.value + 'px',
+  paddingTop: virtualStart.value * virtualStride.value + 'px',
+  paddingBottom: (virtualRows.value - virtualEnd.value) * virtualStride.value + 'px',
+}))
+let pickerResizeObserver = null
+function measurePicker() {
+  const el = pickerScroll.value
+  if (!el) return
+  const style = getComputedStyle(el)
+  virtualWidth.value = Math.max(1, el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight))
+  virtualViewport.value = el.clientHeight || 800
+  virtualColumns.value = window.innerWidth <= 640 ? 2 : window.innerWidth <= 1000 ? 3 : 4
+  virtualGap.value = virtualColumns.value === 2 ? 10 : 12
+  virtualTop.value = el.scrollTop
+}
+watch(pickerScroll, (el) => {
+  pickerResizeObserver?.disconnect()
+  pickerResizeObserver = null
+  if (!el) return
+  measurePicker()
+  if (typeof ResizeObserver !== 'undefined') {
+    pickerResizeObserver = new ResizeObserver(measurePicker)
+    pickerResizeObserver.observe(el)
+  }
+}, { flush: 'post' })
+function onPickerScroll() {
+  virtualTop.value = pickerScroll.value?.scrollTop || 0
+  maybeLoadMore()
+}
 
 async function loadOwnedProducts() {
   const ids = user.value?.equipment || []
@@ -100,47 +134,104 @@ async function loadCustom() {
 }
 
 let pickerTimer = null
+let previousOverflow = null
+function unlockEquipmentScroll() {
+  if (!previousOverflow) return
+  document.documentElement.style.overflow = previousOverflow.root
+  document.body.style.overflow = previousOverflow.body
+  previousOverflow = null
+}
+watch(() => showPicker.value || showForm.value, (open) => {
+  if (!open) { unlockEquipmentScroll(); return }
+  if (previousOverflow) return
+  previousOverflow = { root: document.documentElement.style.overflow, body: document.body.style.overflow }
+  document.documentElement.style.overflow = 'hidden'
+  document.body.style.overflow = 'hidden'
+}, { flush: 'sync' })
 
-async function loadPicker() {
+let pickerRequest = 0
+
+function maybeLoadMore() {
+  const el = pickerScroll.value
+  if (!el || !showPicker.value || pickerLoading.value || !pickerHasMore.value || pickerError.value) return
+  if (el.scrollHeight - el.scrollTop - el.clientHeight < 240) loadPicker()
+}
+
+async function loadPicker(reset = false) {
+  if (!reset && (pickerLoading.value || !pickerHasMore.value || !showPicker.value)) return
+  const request = ++pickerRequest
+  if (reset) {
+    pickerPage.value = 1
+    pickerProducts.value = []
+    pickerImageErrors.value.clear()
+    pickerHasMore.value = true
+    virtualTop.value = 0
+    if (pickerScroll.value) pickerScroll.value.scrollTop = 0
+  }
+  const page = pickerPage.value
   pickerLoading.value = true
+  pickerError.value = false
   try {
-    const res = await getProducts(undefined, {
-      page: pickerPage.value,
+    const res = await getProducts(pickerCategory.value || undefined, {
+      page,
       per_page: 12,
       ...(pickerQuery.value ? { search: pickerQuery.value } : {}),
     })
-    pickerProducts.value = res.data
-    if (res.pagination) {
-      pickerPagination.value = res.pagination
-      pickerPage.value = res.pagination.current_page
-    }
+    if (request !== pickerRequest || !showPicker.value) return
+    const seen = new Set(pickerProducts.value.map(p => String(p.id)))
+    const incoming = Array.isArray(res.data) ? res.data : []
+    const fresh = incoming.filter(p => {
+      const id = String(p.id)
+      if (seen.has(id)) return false
+      seen.add(id)
+      return true
+    })
+    pickerProducts.value = [...pickerProducts.value, ...fresh]
+    pickerHasMore.value = incoming.length > 0 && (res.pagination
+      ? Boolean(res.pagination.has_more_pages ?? (page < res.pagination.last_page))
+      : incoming.length === 12 && fresh.length > 0)
+    pickerPage.value = page + 1
+  } catch {
+    if (request === pickerRequest) pickerError.value = true
   } finally {
-    pickerLoading.value = false
+    if (request === pickerRequest) {
+      pickerLoading.value = false
+      await nextTick()
+      measurePicker()
+      maybeLoadMore()
+    }
   }
 }
 
-function goPickerPage(p) {
-  const last = pickerPagination.value.last_page || 1
-  const next = Math.min(Math.max(1, p), last)
-  if (next === pickerPage.value) return
-  pickerPage.value = next
-  loadPicker()
+function changePickerCategory(category) {
+  if (pickerCategory.value === category) return
+  clearTimeout(pickerTimer)
+  pickerCategory.value = category
+  pickerQuery.value = pickerSearch.value.trim()
+  loadPicker(true)
 }
 
 watch(showPicker, (open) => {
-  if (!open) return
+  clearTimeout(pickerTimer)
+  if (!open) {
+    pickerRequest++
+    pickerLoading.value = false
+    return
+  }
   pickerSearch.value = ''
+  pickerCategory.value = ''
   pickerQuery.value = ''
-  pickerPage.value = 1
-  loadPicker()
+  loadPicker(true)
 })
 
 watch(pickerSearch, (value) => {
   clearTimeout(pickerTimer)
+  const query = value.trim()
+  if (query === pickerQuery.value) return
   pickerTimer = setTimeout(() => {
-    pickerQuery.value = value.trim()
-    pickerPage.value = 1
-    if (showPicker.value) loadPicker()
+    if (!showPicker.value || query === pickerQuery.value) return
+    pickerQuery.value = query
+    loadPicker(true)
   }, 350)
 })
 
@@ -225,6 +316,9 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  pickerRequest++
+  pickerResizeObserver?.disconnect()
+  unlockEquipmentScroll()
   clearTimeout(pickerTimer)
 })
 </script>
@@ -247,14 +341,14 @@ onUnmounted(() => {
         :key="t.id"
         type="button"
         class="relative flex-1 sm:flex-none px-4 py-2.5 rounded-lg text-xs font-semibold whitespace-nowrap min-h-[44px]"
-        :style="{ color: tab === t.id ? '#84cc16' : '#64748b' }"
+        :style="{ color: tab === t.id ? 'var(--text)' : 'var(--text-2)' }"
         @click="tab = t.id"
       >
         <motion.div
           v-if="tab === t.id"
           layout-id="equip-tab"
           class="absolute inset-0 rounded-lg"
-          style="background: rgba(132,204,22,0.12); border: 1px solid rgba(132,204,22,0.2)"
+          style="background: var(--accent-soft); border: 1px solid var(--line)"
           :transition="{ type: 'spring', stiffness: 400, damping: 30 }"
         />
         <span class="relative">{{ t.label }}</span>
@@ -306,34 +400,22 @@ onUnmounted(() => {
               <motion.div
                 v-for="(p, i) in items"
                 :key="p.id"
-                class="rounded-2xl p-4 relative overflow-hidden"
-                style="background: rgba(255,255,255,0.04); border: 1px solid rgba(132,204,22,0.12)"
+                class="rounded-2xl p-4 relative overflow-hidden cursor-pointer"
+                style="background: var(--bg-1); border: 1px solid var(--line)"
                 :initial="{ opacity: 0, scale: 0.92 }"
                 :animate="{ opacity: 1, scale: 1 }"
                 :transition="{ delay: gi * 0.08 + i * 0.05 }"
                 :whileTap="{ scale: 0.98 }"
                 @click="viewProduct(p)"
               >
-                <div class="flex items-center gap-3 mb-3">
-                  <div
-                    class="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl product-img-bg overflow-hidden shrink-0"
-                    style="border: 1px solid rgba(132,204,22,0.2)"
-                  >
-                    <img
-                      v-if="p.image"
-                      :src="productImageUrl(p.image)"
-                      :alt="p.name"
-                      class="w-full h-full object-cover"
-                    />
-                    <span v-else>{{ catIcons[cat] || '◈' }}</span>
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="font-bold text-sm leading-snug">{{ p.name }}</div>
-                    <div class="text-xs mt-0.5" style="color: #64748b">{{ p.brand }}</div>
-                    <div class="mono text-sm font-semibold mt-1" style="color: #84cc16">
-                      {{ formatCurrency(p.price) }}
-                    </div>
-                  </div>
+                <div class="equipment-photo equipment-owned-photo">
+                  <img v-if="productCoverUrl(p)" :src="productCoverUrl(p)" :alt="p.name" loading="lazy" />
+                  <span v-else class="equipment-placeholder">{{ catIcons[cat] || '?' }}</span>
+                </div>
+                <div class="equipment-info">
+                  <div class="equipment-brand">{{ p.brand }}</div>
+                  <div class="equipment-name">{{ p.name }}</div>
+                  <div v-if="Number(p.price)>0" class="equipment-price">{{ formatCurrency(p.price) }}</div>
                 </div>
                 <div class="flex items-center justify-between gap-2">
                   <Stars :rating="p.rating" :size="12" />
@@ -411,7 +493,7 @@ onUnmounted(() => {
             :animate="{ opacity: 1, scale: 1 }"
             :transition="{ delay: i * 0.05 }"
           >
-            <div class="h-36 sm:h-32 product-img-bg flex items-center justify-center overflow-hidden">
+            <div class="equipment-custom-photo product-img-bg flex items-center justify-center overflow-hidden">
               <img
                 v-if="item.image"
                 :src="item.image.startsWith('data:') || item.image.startsWith('http') ? item.image : productImageUrl(item.image)"
@@ -449,7 +531,7 @@ onUnmounted(() => {
     <AnimatePresence>
       <motion.div
         v-if="showForm"
-        class="fixed inset-0 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+        class="equipment-backdrop fixed inset-0 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
         style="z-index: var(--z-modal)"
         :initial="{ opacity: 0 }"
         :animate="{ opacity: 1 }"
@@ -457,7 +539,7 @@ onUnmounted(() => {
         @click="showForm = false"
       >
         <motion.div
-          class="modal-sheet glass-strong w-full sm:max-w-md max-h-[92dvh] overflow-y-auto p-5 sm:p-6"
+          class="equipment-form-sheet modal-sheet glass-strong w-full sm:max-w-md max-h-[92dvh] overflow-y-auto p-5 sm:p-6"
           :initial="{ y: '100%', opacity: 0 }"
           :animate="{ y: 0, opacity: 1 }"
           :exit="{ y: '100%', opacity: 0 }"
@@ -529,7 +611,7 @@ onUnmounted(() => {
     <AnimatePresence>
       <motion.div
         v-if="showPicker"
-        class="fixed inset-0 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
+        class="equipment-backdrop fixed inset-0 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
         style="z-index: var(--z-modal)"
         :initial="{ opacity: 0 }"
         :animate="{ opacity: 1 }"
@@ -537,7 +619,7 @@ onUnmounted(() => {
         @click="showPicker = false"
       >
         <motion.div
-          class="modal-sheet glass-strong w-full sm:max-w-6xl max-h-[92dvh] flex flex-col overflow-hidden"
+          class="equipment-picker-sheet modal-sheet glass-strong w-full sm:max-w-6xl max-h-[92dvh] flex flex-col overflow-hidden"
           :initial="{ y: '100%', opacity: 0 }"
           :animate="{ y: 0, opacity: 1 }"
           :exit="{ y: '100%', opacity: 0 }"
@@ -560,93 +642,92 @@ onUnmounted(() => {
               placeholder="Tìm sản phẩm..."
               class="input-field w-full rounded-xl px-4 py-2.5 text-sm"
             />
+            <div class="equipment-filters" aria-label="Danh mục trang bị">
+              <button type="button" class="equipment-filter" :class="{active:pickerCategory===''}" :aria-pressed="pickerCategory===''" @click="changePickerCategory('')">Tất cả</button>
+              <button v-for="c in categoryOptions" :key="c.value" type="button" class="equipment-filter" :class="{active:pickerCategory===c.value}" :aria-pressed="pickerCategory===c.value" @click="changePickerCategory(c.value)">
+                {{ catIcons[c.value] }} {{ c.label }}
+              </button>
+            </div>
           </div>
 
-          <div class="flex-1 overflow-y-auto px-5 pb-6 space-y-2">
-            <div v-if="pickerLoading" class="text-center py-10">
+          <div ref="pickerScroll" class="equipment-scroll flex-1 min-h-0 overflow-y-auto px-5 pb-6 space-y-2" @scroll.passive="onPickerScroll">
+            <div v-if="pickerLoading && !availableProducts.length" class="text-center py-10">
               <p class="text-sm" style="color: #64748b">Đang tải sản phẩm…</p>
             </div>
-            <div v-else-if="availableProducts.length === 0" class="text-center py-10">
+            <div v-else-if="availableProducts.length === 0 && !pickerHasMore && !pickerError" class="text-center py-10">
               <p class="text-sm" style="color: #64748b">
                 {{ pickerQuery ? 'Không tìm thấy sản phẩm phù hợp' : 'Không còn sản phẩm để thêm' }}
               </p>
             </div>
             <template v-else>
+<div class="equipment-picker-grid" :style="virtualGridStyle" :data-loaded-count="availableProducts.length">
               <motion.button
-                v-for="p in availableProducts"
+                v-for="p in visibleProducts"
                 :key="p.id"
                 type="button"
-                class="w-full flex items-center gap-3 p-3 rounded-xl text-left"
-                style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06)"
-                :disabled="attachingId === p.id"
+                class="equipment-pick-card"
+                :disabled="!!attachingId"
+                :aria-label="'Thêm ' + p.name"
                 :whileTap="{ scale: 0.98 }"
                 @click="pickProduct(p)"
               >
-                <div
-                  class="w-12 h-12 rounded-xl product-img-bg flex items-center justify-center overflow-hidden shrink-0 text-xl"
-                >
-                  <img
-                    v-if="p.image"
-                    :src="productImageUrl(p.image)"
-                    :alt="p.name"
-                    class="w-full h-full object-cover"
-                  />
-                  <span v-else>{{ catIcons[p.category] || '◈' }}</span>
+                <div class="equipment-photo">
+                  <img v-if="productCoverUrl(p) && !pickerImageErrors.has(productCoverUrl(p))" :src="productCoverUrl(p)" :alt="p.name" loading="eager" decoding="async" @error="pickerImageErrors.add(productCoverUrl(p))" />
+                  <span v-else class="equipment-placeholder">{{ catIcons[p.category] || '?' }}</span>
+                  <span class="equipment-add">{{ attachingId === p.id ? '…' : '+' }}</span>
                 </div>
-                <div class="min-w-0 flex-1">
-                  <div class="text-sm font-semibold truncate">{{ p.name }}</div>
-                  <div class="text-xs" style="color: #64748b">{{ p.brand }} · {{ categoryLabels[p.category] }}</div>
-                  <div class="mono text-xs font-semibold mt-0.5" style="color: #84cc16">{{ formatCurrency(p.price) }}</div>
+                <div class="equipment-info">
+                  <div class="equipment-brand">{{ p.brand }} · {{ categoryLabels[p.category] || p.category }}</div>
+                  <div class="equipment-name">{{ p.name }}</div>
+                  <div v-if="Number(p.price)>0" class="equipment-price">{{ formatCurrency(p.price) }}</div>
                 </div>
-                <span class="text-lg shrink-0" style="color: #84cc16">
-                  {{ attachingId === p.id ? '…' : '+' }}
-                </span>
               </motion.button>
+              </div>
 
-              <nav
-                v-if="pickerPagination.last_page > 1"
-                class="flex flex-col items-center gap-2 pt-4 pb-2"
-                aria-label="Phân trang chọn sản phẩm"
-              >
-                <p class="mono text-[11px]" style="color: #64748b">
-                  Trang {{ pickerPagination.current_page }} / {{ pickerPagination.last_page }}
-                </p>
-                <div class="flex flex-wrap items-center justify-center gap-1.5">
-                  <button
-                    type="button"
-                    class="btn-ghost rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-30"
-                    :disabled="pickerPagination.current_page <= 1 || pickerLoading"
-                    @click="goPickerPage(pickerPagination.current_page - 1)"
-                  >
-                    Trước
-                  </button>
-                  <button
-                    v-for="n in pickerPageNumbers"
-                    :key="n"
-                    type="button"
-                    class="rounded-lg px-2.5 py-1.5 text-xs font-semibold min-w-[32px]"
-                    :style="n === pickerPagination.current_page
-                      ? 'background: rgba(132,204,22,0.18); color: #84cc16'
-                      : 'color: #94a3b8'"
-                    :disabled="pickerLoading"
-                    @click="goPickerPage(n)"
-                  >
-                    {{ n }}
-                  </button>
-                  <button
-                    type="button"
-                    class="btn-ghost rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-30"
-                    :disabled="!pickerPagination.has_more_pages || pickerLoading"
-                    @click="goPickerPage(pickerPagination.current_page + 1)"
-                  >
-                    Sau
-                  </button>
-                </div>
-              </nav>
+
             </template>
+            <div class="equipment-load-state" aria-live="polite">
+              <span v-if="pickerLoading">Đang tải thêm sản phẩm…</span>
+              <button v-else-if="pickerError" type="button" class="btn-ghost px-4 py-2 rounded-full text-sm" @click="loadPicker()">Thử tải lại</button>
+              <span v-else-if="!pickerHasMore && availableProducts.length">Đã hiển thị tất cả sản phẩm</span>
+            </div>
           </div>
         </motion.div>
       </motion.div>
     </AnimatePresence>
   </div>
 </template>
+
+<style scoped>
+.equipment-load-state{min-height:38px;display:flex;align-items:center;justify-content:center;color:var(--text-2);font-size:12px;padding:12px 0}
+.equipment-backdrop{overflow:hidden;overscroll-behavior:none}
+.equipment-picker-sheet{min-height:0;max-height:calc(100dvh - 32px);overflow:hidden}
+.equipment-scroll,.equipment-form-sheet{overscroll-behavior:contain;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
+@media(max-width:639px){.equipment-picker-sheet{max-height:92dvh}}
+.equipment-picker-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.equipment-pick-card{display:flex;flex-direction:column;text-align:left;min-width:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--bg-1);cursor:pointer;transition:border-color .2s,transform .2s}
+.equipment-pick-card:hover{border-color:var(--text);transform:translateY(-2px)}
+.equipment-pick-card:disabled{opacity:.6;cursor:wait}
+.equipment-photo{position:relative;display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:1.15;background:#f2f2f2;overflow:hidden;padding:13px}
+.equipment-photo img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply}
+.equipment-placeholder{font-size:52px;color:#555}
+.equipment-add{position:absolute;right:9px;top:9px;background:#111;color:#fff;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:22px;font-weight:500}
+.equipment-info{padding:12px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.equipment-brand{font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.equipment-name{font-size:13px;font-weight:650;line-height:1.35;color:var(--text);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.equipment-price{font-size:13px;font-weight:600;color:var(--text)}
+.equipment-filters{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.equipment-filter{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);color:var(--text-2);border-radius:999px;padding:7px 11px;white-space:nowrap;font-size:12px;cursor:pointer}
+.equipment-filter.active{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.equipment-owned-photo{border-radius:12px;aspect-ratio:1.3}
+.equipment-custom-photo{height:auto;aspect-ratio:1.3;background:#f2f2f2;padding:12px}
+.equipment-custom-photo img{object-fit:contain}
+@media(max-width:1000px){.equipment-picker-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.equipment-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.equipment-info{padding:9px}.equipment-name{font-size:12px}.equipment-photo{padding:10px}.equipment-filters{flex-wrap:nowrap;overflow-x:auto;padding-bottom:5px}.equipment-add{width:28px;height:28px;font-size:18px}.equipment-picker-grid .equipment-photo{aspect-ratio:1}}
+.equipment-scroll{overflow-anchor:none}
+.equipment-picker-grid{grid-template-columns:repeat(var(--equipment-columns,4),minmax(0,1fr));gap:var(--equipment-gap,12px);box-sizing:border-box}
+.equipment-picker-grid .equipment-pick-card{height:var(--equipment-card-height,310px);min-height:0;box-sizing:border-box}
+.equipment-picker-grid .equipment-photo{flex:1;min-height:0;aspect-ratio:auto}
+.equipment-picker-grid .equipment-info{flex:0 0 96px;overflow:hidden}
+@media(max-width:640px){.equipment-picker-grid .equipment-info{flex-basis:86px}}
+</style>

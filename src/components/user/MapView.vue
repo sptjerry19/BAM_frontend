@@ -393,10 +393,11 @@ function scrollToCourts() {
           :animate="{ opacity: 1, y: 0 }"
           :transition="{ delay: Math.min(i, 6) * 0.06, duration: 0.45, ease: [0.22, 1, 0.36, 1] }"
         >
-          <div
-            class="relative overflow-hidden cursor-pointer"
+          <RouterLink
+            class="relative block overflow-hidden cursor-pointer"
             :class="i === 0 ? 'h-52 sm:h-60' : 'h-40'"
-            @click="selectCourt(c)"
+            :to="{ name: 'court-detail', params: { id: String(c.id) } }"
+            :aria-label="c.name"
           >
             <img
               :src="productImageUrl(c.image, i === 0 ? { w: 1000, h: 560 } : { w: 560, h: 400 })"
@@ -430,7 +431,7 @@ function scrollToCourts() {
                 {{ formatCurrency(c.price) }}<span class="text-[11px]">/h</span>
               </span>
             </div>
-          </div>
+          </RouterLink>
 
           <div class="p-4 sm:p-5 flex flex-col flex-1">
             <div class="flex items-center gap-3 flex-wrap">

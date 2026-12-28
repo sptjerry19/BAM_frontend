@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted, inject } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, inject, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { motion } from 'motion-v'
 import { getCourt, getCourtAvailability } from '../../api'
@@ -27,12 +27,50 @@ const router = useRouter()
 const requireAuth = inject('requireAuth', null)
 
 const court = ref(null)
+const galleryIndex = ref(0)
+const courtImages = computed(() => {
+  const gallery = Array.isArray(court.value?.images) ? court.value.images : []
+  return [...new Set([court.value?.image, ...gallery.map(photo => typeof photo === 'string' ? photo : photo?.url || photo?.image)].filter(Boolean))]
+})
+const courtServices = computed(() => {
+  const list = court.value?.services || court.value?.amenities
+  if (!Array.isArray(list)) return []
+  return list.map(service => typeof service === 'string' ? { name: service } : service).filter(service => service?.name && service.available !== false)
+})
+const plannedServices = [
+  { name: 'Bãi đỗ xe', icon: 'pin' },
+  { name: 'Thuê trang bị', icon: 'racket' },
+  { name: 'Nước uống & phụ kiện', icon: 'bag' },
+  { name: 'Phòng thay đồ', icon: 'user' },
+]
+watch(() => court.value?.id, () => { galleryIndex.value = 0 })
+function scrollToBooking() {
+  document.getElementById('court-booking-timeline')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
 const loading = ref(true)
 const loadError = ref('')
 const date = ref(todayISO())
 const availability = ref(null)
 const loadingSlots = ref(false)
 const pickError = ref('')
+const zoomLevels = [26, 34, 44, 56, 68]
+const timelineZoom = ref(1)
+const timelineScroller = ref(null)
+const timelineCellWidth = computed(() => zoomLevels[timelineZoom.value])
+const timelineRowHeight = computed(() => Math.round(timelineCellWidth.value * 1.13))
+const timelineZoomPercent = computed(() => Math.round(timelineCellWidth.value / zoomLevels[1] * 100))
+async function setTimelineZoom(level) {
+  const target = Math.max(0, Math.min(zoomLevels.length - 1, level))
+  if (target === timelineZoom.value) return
+  const previousWidth = timelineCellWidth.value
+  const leftSlot = (timelineScroller.value?.scrollLeft || 0) / previousWidth
+  onPointerUp()
+  timelineZoom.value = target
+  await nextTick()
+  if (timelineScroller.value) timelineScroller.value.scrollLeft = leftSlot * timelineCellWidth.value
+}
+
 
 const selecting = ref(false)
 const activeRow = ref(null)
@@ -325,15 +363,12 @@ onUnmounted(() => {
         </div>
       </header>
 
-      <div class="shell pt-8">
+      <div id="court-booking-timeline" class="shell booking-primary">
         <div class="flex flex-wrap items-end justify-between gap-4 mb-5">
           <div>
             <p class="eyebrow">Bước 1 / 2</p>
-            <h2 class="page-title mt-2 text-[clamp(22px,3vw,32px)]">Chọn khung giờ</h2>
-            <p class="lede mt-2 text-[14.5px]">
-              Kéo trên từng hàng để chọn giờ cho sân đó. Có thể chọn nhiều sân, mỗi sân một khung giờ khác nhau.
-              Bấm lại phần đã chọn để bỏ. Cuối tuần tối thiểu {{ minHours }} giờ / sân.
-            </p>
+            <h2 class="page-title mt-2 text-[clamp(28px,4vw,42px)]">Chọn khung giờ</h2>
+
           </div>
           <label class="flex items-center gap-2 text-[13px]" style="color: var(--text-2)">
             Ngày
@@ -354,17 +389,22 @@ onUnmounted(() => {
           <a href="#court-info" class="btn-text text-[12.5px] ml-auto">Xem sân &amp; bảng giá</a>
         </div>
 
-        <p class="text-[12.5px] mb-4" style="color: var(--text-3)">
-          {{ formatBookingDate(date) }} · Mở cửa {{ court.hours }}.
-          Không hoàn tiền khi huỷ. Liên hệ {{ court.phone || 'hotline sân' }} nếu cần đổi giờ.
-        </p>
 
+
+        <div class="timeline-toolbar">
+          <span class="timeline-toolbar-label"><Icon name="clock" :size="18" /> Lịch đặt sân</span>
+          <div class="timeline-zoom" role="group" aria-label="Thu phóng lịch đặt sân">
+            <button type="button" aria-label="Thu nhỏ lịch" title="Thu nhỏ" :disabled="timelineZoom === 0" @click="setTimelineZoom(timelineZoom-1)">−</button>
+            <button type="button" class="timeline-zoom-value" aria-label="Đặt lại mức thu phóng" title="Đặt lại 100%" @click="setTimelineZoom(1)">{{ timelineZoomPercent }}%</button>
+            <button type="button" aria-label="Phóng to lịch" title="Phóng to" :disabled="timelineZoom === zoomLevels.length-1" @click="setTimelineZoom(timelineZoom+1)">+</button>
+          </div>
+        </div>
         <div class="surface overflow-hidden">
           <div v-if="loadingSlots" class="p-10 text-center text-sm" style="color: var(--text-3)">Đang tải lịch sân...</div>
-          <div v-else class="timeline-scroll" @pointerup="onPointerUp" @pointermove="onGridPointerMove" @pointercancel="onPointerUp">
+          <div v-else ref="timelineScroller" class="timeline-scroll" @pointerup="onPointerUp" @pointermove="onGridPointerMove" @pointercancel="onPointerUp">
             <div
               class="timeline"
-              :style="{ '--cols': columns, '--col-w': '26px' }"
+              :style="{ '--cols': columns, '--col-w': timelineCellWidth + 'px', '--row-h': timelineRowHeight + 'px', '--hour-font': (timelineZoom >= 3 ? 14 : 12) + 'px' }"
             >
               <div class="timeline__corner" />
               <div
@@ -395,25 +435,71 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <section id="court-info" class="mt-10 grid gap-4 sm:grid-cols-3">
-          <div class="surface p-5">
-            <p class="text-[11px] uppercase tracking-[0.08em]" style="color: var(--text-3)">Địa chỉ</p>
-            <p class="mt-2 text-[14px] font-medium">{{ court.address }}</p>
-          </div>
-          <div class="surface p-5">
-            <p class="text-[11px] uppercase tracking-[0.08em]" style="color: var(--text-3)">Giá / giờ</p>
-            <p class="mt-2 mono text-[20px] font-semibold">{{ formatCurrency(court.price) }}</p>
-          </div>
-          <div class="surface p-5">
-            <p class="text-[11px] uppercase tracking-[0.08em]" style="color: var(--text-3)">Liên hệ</p>
-            <p class="mt-2 text-[14px] font-medium">{{ court.phone || '—' }}</p>
-            <p class="mt-1 text-[13px]" style="color: var(--text-3)">{{ court.hours }}</p>
-          </div>
-        </section>
+        <div class="booking-guidance">
+          <p class="booking-help lede text-[14.5px]">
+              Kéo trên từng hàng để chọn giờ cho sân đó. Có thể chọn nhiều sân, mỗi sân một khung giờ khác nhau.
+              Bấm lại phần đã chọn để bỏ. Cuối tuần tối thiểu {{ minHours }} giờ / sân.
+            </p>
+          <p class="text-[12.5px] mt-2" style="color: var(--text-3)">
+          {{ formatBookingDate(date) }} · Mở cửa {{ court.hours }}.
+          Không hoàn tiền khi huỷ. Liên hệ {{ court.phone || 'hotline sân' }} nếu cần đổi giờ.
+        </p>
+        </div>
       </div>
 
+      <section id="court-info" class="shell court-overview">
+        <div class="court-overview-heading">
+          <div>
+            <p class="eyebrow">KHÁM PHÁ SÂN</p>
+            <h2 class="court-section-title">Hình ảnh sân</h2>
+            <p class="court-muted">Xem không gian trước khi chọn giờ chơi.</p>
+          </div>
+          <span v-if="courtImages.length" class="court-photo-count">{{ courtImages.length }} ảnh</span>
+        </div>
+        <div class="court-overview-grid">
+          <div class="court-gallery">
+            <div v-if="courtImages.length" class="court-gallery-main">
+              <img :src="productImageUrl(courtImages[galleryIndex] || courtImages[0], { w: 1400, h: 900 })" :alt="court.name" decoding="async" />
+              <span class="court-gallery-badge">{{ galleryIndex + 1 }} / {{ courtImages.length }}</span>
+            </div>
+            <div v-else class="court-gallery-main court-gallery-empty"><Icon name="racket" :size="44" /><span>Hình ảnh đang được cập nhật</span></div>
+            <div v-if="courtImages.length > 1" class="court-thumbnails">
+              <button v-for="(photo,i) in courtImages" :key="photo" type="button" :class="{active:galleryIndex===i}" :aria-label="'Xem ảnh '+(i+1)" :aria-pressed="galleryIndex===i" @click="galleryIndex=i">
+                <img :src="productImageUrl(photo, { w: 240, h: 160 })" :alt="'Ảnh '+(i+1)" loading="lazy" />
+              </button>
+            </div>
+            <p v-else-if="courtImages.length === 1" class="court-gallery-caption">Ảnh đại diện sân · Thư viện ảnh sẽ được cập nhật thêm.</p>
+          </div>
+          <aside class="court-facts">
+            <p class="eyebrow">THÔNG TIN SÂN</p>
+            <h2 class="court-section-title">Sẵn sàng vào sân.</h2>
+            <div class="court-fact-grid">
+              <div class="court-fact"><Icon name="racket" :size="22" /><span>Số mặt sân</span><strong>{{ court.courts }}</strong></div>
+              <div class="court-fact"><Icon name="clock" :size="22" /><span>Giờ mở cửa</span><strong>{{ court.hours || 'Chưa cập nhật' }}</strong></div>
+              <div class="court-fact"><Icon name="check" :size="22" /><span>Loại mặt sân</span><strong>{{ court.surfaces || 'Chưa cập nhật' }}</strong></div>
+              <div class="court-fact"><Icon name="bag" :size="22" /><span>Giá / giờ</span><strong>{{ formatCurrency(court.price) }}</strong></div>
+            </div>
+            <div class="court-address"><Icon name="pin" :size="20" /><div><span>Địa chỉ</span><strong>{{ court.address }}</strong></div></div>
+            <div class="court-address"><Icon name="user" :size="20" /><div><span>Liên hệ</span><strong>{{ court.phone || 'Chưa cập nhật' }}</strong></div></div>
+            <button type="button" class="btn-primary court-book-cta" @click="scrollToBooking">Chọn khung giờ <Icon name="arrowRight" :size="17" /></button>
+          </aside>
+        </div>
+        <section class="court-services">
+          <div class="court-overview-heading">
+            <div><p class="eyebrow">TIỆN ÍCH</p><h2 class="court-section-title">Dịch vụ tại sân</h2></div>
+            <p v-if="!courtServices.length" class="court-muted">Thông tin đang được cập nhật</p>
+          </div>
+          <div v-if="courtServices.length" class="court-services-grid">
+            <div v-for="(service,i) in courtServices" :key="i" class="court-service"><Icon name="check" :size="24" /><strong>{{ service.name }}</strong><span v-if="service.description">{{ service.description }}</span></div>
+          </div>
+          <div v-else class="court-services-grid">
+            <div v-for="service in plannedServices" :key="service.name" class="court-service is-unconfirmed"><Icon :name="service.icon" :size="24" /><strong>{{ service.name }}</strong><span>Chưa cập nhật</span></div>
+          </div>
+        </section>
+      </section>
+
       <div class="timeline-bar">
-        <div class="shell flex flex-wrap items-center gap-3 py-3">
+        <div class="shell flex flex-wrap items-center gap-3 py-5 sm:py-6">
           <div class="min-w-0 flex-1">
             <p v-if="pickedSlots.length" class="text-[13.5px] font-semibold truncate" :title="pickedSummary">
               {{ pickedSlots.length }} sân · {{ selectedHoursTotal }} giờ · {{ pickedSummary }}
@@ -439,6 +525,42 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.booking-primary{padding-top:32px;padding-bottom:24px}
+.booking-guidance{margin-top:16px}
+.booking-help{max-width:none}
+@media(max-width:760px){.booking-primary{padding-top:22px}.court-book > header{min-height:180px}.court-book > header > .shell{padding-top:30px;padding-bottom:20px}}
+.court-overview{padding-top:38px;padding-bottom:28px;border-top:1px solid var(--line);scroll-margin-top:112px}
+.court-overview-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px}
+.court-section-title{font-size:clamp(22px,3vw,34px);font-weight:850;letter-spacing:-.04em;line-height:1.12;margin:7px 0}
+.court-muted{font-size:13px;color:var(--text-2);line-height:1.5}
+.court-photo-count{font-size:12px;color:var(--text-2);border:1px solid var(--line);border-radius:999px;padding:6px 12px;white-space:nowrap}
+.court-overview-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px}
+.court-gallery{min-width:0}
+.court-gallery-main{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:20px;background:var(--bg-2);border:1px solid var(--line)}
+.court-gallery-main img{width:100%;height:100%;object-fit:cover}
+.court-gallery-badge{position:absolute;bottom:12px;right:12px;color:#fff;background:rgba(0,0,0,.65);padding:7px 12px;border-radius:999px;font-size:12px;backdrop-filter:blur(6px)}
+.court-gallery-empty{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;color:var(--text-2)}
+.court-thumbnails{display:flex;gap:8px;overflow-x:auto;margin-top:10px}
+.court-thumbnails button{flex:none;width:90px;aspect-ratio:1.4;border:2px solid transparent;border-radius:10px;overflow:hidden;cursor:pointer}
+.court-thumbnails button.active{border-color:var(--accent)}
+.court-thumbnails img{width:100%;height:100%;object-fit:cover}
+.court-gallery-caption{font-size:12px;color:var(--text-2);margin:10px 0}
+.court-facts{background:var(--bg-1);border:1px solid var(--line);border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:14px}
+.court-fact-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.court-fact{padding:13px;border-radius:12px;background:var(--bg-2);display:flex;flex-direction:column;gap:5px;min-width:0}
+.court-fact span,.court-address span{font-size:11px;color:var(--text-2)}
+.court-fact strong,.court-address strong{font-size:14px;font-weight:700;overflow-wrap:anywhere}
+.court-address{display:flex;gap:10px;align-items:center;color:var(--text)}
+.court-address div{display:flex;flex-direction:column;gap:4px}
+.court-book-cta{display:flex;align-items:center;justify-content:center;gap:9px;padding:12px 18px;margin-top:auto;cursor:pointer}
+.court-services{margin-top:30px}
+.court-services-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.court-service{border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--bg-1);display:flex;flex-direction:column;gap:7px;min-width:0;font-size:14px}
+.court-service span{font-size:11px;color:var(--text-2)}
+.court-service.is-unconfirmed svg{opacity:.65}
+#court-booking-timeline{scroll-margin-top:112px}
+@media(max-width:760px){.court-overview{padding-top:24px}.court-overview-grid{grid-template-columns:1fr}.court-facts{padding:18px}.court-services-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.court-services{margin-top:24px}.court-service{padding:14px}.court-overview-heading{align-items:flex-start}}
+
 .tl-swatch {
   width: 12px;
   height: 12px;
@@ -508,6 +630,7 @@ onUnmounted(() => {
 .timeline__cell.is-selected { background: var(--accent); }
 
 .timeline-bar {
+  margin-top: 40px;
   position: sticky;
   bottom: 0;
   z-index: var(--z-sticky);
@@ -521,4 +644,15 @@ onUnmounted(() => {
     bottom: 64px;
   }
 }
+.timeline-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0 12px}
+.timeline-toolbar-label{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:650}
+.timeline-zoom{display:flex;align-items:center;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--bg-1);gap:3px;flex-shrink:0}
+.timeline-zoom button{display:grid;place-items:center;width:38px;height:34px;border-radius:999px;font-size:22px;line-height:1;cursor:pointer;transition:background .15s}
+.timeline-zoom button:hover:not(:disabled){background:var(--accent-soft)}
+.timeline-zoom button:disabled{opacity:.35;cursor:not-allowed}
+.timeline-zoom button.timeline-zoom-value{width:59px;font-size:13px;font-weight:650}
+.timeline-zoom button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.timeline__cell{height:var(--row-h,38px)}
+.timeline__hour{font-size:var(--hour-font,12px)}
+.timeline__row-label{font-size:var(--hour-font,12px)}
 </style>

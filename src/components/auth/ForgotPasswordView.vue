@@ -28,9 +28,9 @@ async function onRequest() {
     return
   }
   try {
-    const data = await forgotPassword(email.value.trim())
-    token.value = data?.reset_token || ''
-    success.value = 'Đã tạo mã đặt lại mật khẩu. Nhập mật khẩu mới bên dưới.'
+    await forgotPassword(email.value.trim())
+    success.value =
+      'Nếu email này đã đăng ký, mã đặt lại sẽ được gửi tới hộp thư trong ít phút. Hãy kiểm tra cả mục thư rác.'
     step.value = 'reset'
   } catch (err) {
     error.value = apiErrorMessage(err, 'Không thể gửi yêu cầu')
@@ -70,7 +70,7 @@ async function onReset() {
   >
     <form v-if="step === 'request'" class="space-y-4" @submit.prevent="onRequest">
       <p class="text-sm" style="color: #94a3b8">
-        Nhập email đã đăng ký. Hệ thống sẽ tạo mã để bạn đặt mật khẩu mới.
+        Nhập email đã đăng ký. Hệ thống sẽ gửi mã đặt lại mật khẩu tới email đó.
       </p>
       <FormField v-model="email" label="Email" type="email" placeholder="you@email.com" />
       <p v-if="error" class="text-sm text-red-400">{{ error }}</p>
@@ -87,7 +87,7 @@ async function onReset() {
     <form v-else class="space-y-4" @submit.prevent="onReset">
       <p v-if="success" class="text-sm" style="color: #84cc16">{{ success }}</p>
       <FormField v-model="email" label="Email" type="email" />
-      <FormField v-model="token" label="Mã đặt lại" placeholder="Mã được tạo từ bước trước" />
+      <FormField v-model="token" label="Mã đặt lại" placeholder="Mã trong email" />
       <FormField v-model="password" label="Mật khẩu mới" type="password" placeholder="Ít nhất 8 ký tự" />
       <FormField
         v-model="passwordConfirmation"

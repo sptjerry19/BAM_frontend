@@ -7,6 +7,8 @@ const props = defineProps({
   ready: { type: Boolean, default: false },
 })
 
+const emit = defineEmits(['content-ready'])
+
 const STORAGE_KEY = 'jb_intro_seen'
 const BRAND = 'JBadminton'
 const letters = BRAND.split('')
@@ -37,6 +39,7 @@ function markSeen() {
 function finish() {
   if (phase.value === 'exit') return
   phase.value = 'exit'
+  emit('content-ready')
   markSeen()
   later(() => {
     visible.value = false
@@ -62,6 +65,7 @@ onMounted(() => {
   }
 
   if (seen) {
+    emit('content-ready')
     animDone.value = true
     return
   }
@@ -71,6 +75,7 @@ onMounted(() => {
 
   if (reducedMotion) {
     later(() => {
+      emit('content-ready')
       animDone.value = true
       tryFinish()
     }, 500)
@@ -80,7 +85,8 @@ onMounted(() => {
   // Enter → hold → ready to leave once bootstrap also done
   later(() => {
     phase.value = 'hold'
-  }, 1680)
+    emit('content-ready')
+  }, 2100)
   later(() => {
     animDone.value = true
     tryFinish()
@@ -108,7 +114,7 @@ onUnmounted(() => {
       aria-modal="true"
       :initial="{ opacity: 1 }"
       :animate="{ opacity: 1 }"
-      :exit="{ opacity: 0, y: '-8%', filter: 'blur(8px)' }"
+      :exit="{ opacity: 0, y: '-8%' }"
       :transition="{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }"
     >
       <div class="site-intro__bg" aria-hidden="true">
@@ -117,28 +123,9 @@ onUnmounted(() => {
         <div class="site-intro__vignette" />
       </div>
 
-      <!-- Flying shuttle streak -->
-      <motion.div
-        v-if="!reducedMotion"
-        class="site-intro__streak"
-        aria-hidden="true"
-        :initial="{ opacity: 0, x: '-42vw', rotate: -18 }"
-        :animate="{ opacity: [0, 1, 1, 0], x: '48vw', rotate: 12 }"
-        :transition="{ duration: 1.15, delay: 0.12, ease: [0.22, 1, 0.36, 1] }"
-      />
-
       <div class="site-intro__stage">
         <!-- Brand mark -->
-        <motion.div
-          class="site-intro__mark"
-          :initial="reducedMotion ? false : { opacity: 0, scale: 0.55, rotate: -18 }"
-          :animate="{ opacity: 1, scale: 1, rotate: 0 }"
-          :transition="{
-            duration: 0.85,
-            delay: 0.18,
-            ease: [0.22, 1, 0.36, 1],
-          }"
-        >
+        <div class="site-intro__mark">
           <span class="site-intro__mark-ring" aria-hidden="true" />
           <svg
             class="site-intro__mark-svg"
@@ -146,57 +133,27 @@ onUnmounted(() => {
             fill="none"
             aria-hidden="true"
           >
-            <!-- Shuttlecock -->
-            <path
-              d="M40 14 30.5 30h19L40 14Z"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linejoin="round"
-            />
-            <path
-              d="M30.5 30 25 40.5M40 30v10.5M49.5 30 55 40.5"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-            />
-            <path
-              d="M28 39c3.4 8.2 20.6 8.2 24 0"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-            />
-            <path
-              d="M30.5 45c2.8 5.6 16.2 5.6 19 0"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              opacity="0.7"
-            />
-            <!-- J stem -->
-            <path
-              d="M46 48v12.5c0 5.2-3.8 9-9.2 9s-9-3.6-9-9"
-              stroke="currentColor"
-              stroke-width="3.2"
-              stroke-linecap="round"
-            />
+            <!-- Shuttlecock: flared feather skirt, binding and rounded cork. -->
+            <!-- Shuttlecock: flared feather skirt, binding and rounded cork. -->
+            <g stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 15 Q40 7 62 15 L49 46 H31 Z" />
+              <path d="M29 12 35 46 M40 10 V46 M51 12 45 46" opacity="0.8" />
+              <path d="M24 31 Q40 26 56 31 M28 39 Q40 36 52 39" opacity="0.65" />
+              <path d="M31 46 H49 V52 H31 Z" fill="currentColor" fill-opacity="0.2" />
+              <path d="M31 52 H49 V59 A9 9 0 0 1 31 59 Z" fill="currentColor" fill-opacity="0.15" />
+            </g>
           </svg>
-        </motion.div>
+        </div>
 
         <!-- Wordmark -->
         <h1 class="site-intro__word" aria-label="JBadminton">
-          <motion.span
+          <span
             v-for="(ch, i) in letters"
             :key="`${ch}-${i}`"
             class="site-intro__letter"
             :class="{ 'is-accent': i === 0 }"
-            :initial="reducedMotion ? false : { opacity: 0, y: 28, filter: 'blur(10px)' }"
-            :animate="{ opacity: 1, y: 0, filter: 'blur(0px)' }"
-            :transition="{
-              duration: 0.55,
-              delay: 0.55 + i * 0.055,
-              ease: [0.22, 1, 0.36, 1],
-            }"
-          >{{ ch }}</motion.span>
+            :style="{ '--intro-letter-delay': `${0.92 + i * 0.055}s` }"
+          >{{ ch }}</span>
         </h1>
 
         <motion.p

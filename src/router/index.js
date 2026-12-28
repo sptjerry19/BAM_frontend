@@ -3,7 +3,6 @@ import { useAuth } from '../composables/useAuth'
 import { useLocale } from '../composables/useLocale'
 
 import UserApp from '../components/user/UserApp.vue'
-import HomeView from '../components/user/HomeView.vue'
 import MapView from '../components/user/MapView.vue'
 import CourtDetailView from '../components/user/CourtDetailView.vue'
 import BookingCheckoutView from '../components/user/BookingCheckoutView.vue'
@@ -72,7 +71,7 @@ const routes = [
       {
         path: '',
         name: 'home',
-        component: HomeView,
+        component: () => import('../Home3dPreview.vue'),
         meta: { fullBleed: true, title: 'Trang chủ', titleKey: 'titles.home' },
       },
       // Keep old /home URLs working

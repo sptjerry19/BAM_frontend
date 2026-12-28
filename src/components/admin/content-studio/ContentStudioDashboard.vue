@@ -3,6 +3,8 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { contentStudio, contentStudioError } from '../../../api/contentStudio'
 import ContentCalendar from './ContentCalendar.vue'
 import ContentReviewModal from './ContentReviewModal.vue'
+import PublishingPanel from './PublishingPanel.vue'
+import { useRoute } from 'vue-router'
 import { STATUS_LABELS, SLOT_LABELS, pillStyle, fmt } from './labels'
 
 const overview = ref(null)
@@ -16,6 +18,7 @@ const filters = ref({ status: '', slot: '' })
 const page = ref(1)
 let timer = null
 const openId = ref(null)
+const tiktokOutcome = String(useRoute().query.tiktok || '')
 const calendarVersion = ref(0)
 
 function onChanged() {
@@ -180,6 +183,8 @@ onUnmounted(() => clearInterval(timer))
       </section>
 
       <ContentCalendar :refresh-key="calendarVersion" @open="openId = $event" />
+
+      <PublishingPanel :refresh-key="calendarVersion" :outcome="tiktokOutcome" @changed="onChanged" @open="openId = $event" />
 
       <!-- Blockers -->
       <section class="surface p-5 sm:p-6 mb-5">

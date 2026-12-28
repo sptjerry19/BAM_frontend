@@ -701,6 +701,14 @@ html.theme-light .hero-scrim {
   place-items: center;
   color: var(--accent);
   margin-bottom: 28px;
+  animation: intro-shuttle-flight 1s cubic-bezier(0.18, 0.72, 0.22, 1) both;
+}
+
+@keyframes intro-shuttle-flight {
+  0% { opacity: 0; transform: translate3d(-65vw, -30vh, 0) rotate(-52deg) scale(0.65); }
+  12% { opacity: 1; }
+  78% { opacity: 1; transform: translate3d(5px, -8px, 0) rotate(7deg) scale(1.03); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0) scale(1); }
 }
 
 .site-intro__mark-ring {
@@ -712,7 +720,8 @@ html.theme-light .hero-scrim {
   box-shadow:
     0 0 0 10px rgba(163, 230, 53, 0.04),
     0 0 48px rgba(163, 230, 53, 0.18);
-  animation: intro-ring 2.4s var(--ease-out) infinite;
+  opacity: 0;
+  animation: intro-ring 2.4s var(--ease-out) 0.9s infinite;
 }
 
 .site-intro__mark-svg {
@@ -736,7 +745,17 @@ html.theme-light .hero-scrim {
 
 .site-intro__letter {
   display: inline-block;
-  will-change: transform, opacity, filter;
+  animation: intro-letter-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--intro-letter-delay, 0s);
+}
+
+@keyframes intro-letter-in {
+  from { opacity: 0; transform: translate3d(0, 28px, 0); filter: blur(6px); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); filter: blur(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-intro__letter { animation: none; }
 }
 
 .site-intro__letter.is-accent {
@@ -791,7 +810,9 @@ html.theme-light .hero-scrim {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .site-intro__mark,
   .site-intro__mark-ring {
+    opacity: 1;
     animation: none;
   }
 }
