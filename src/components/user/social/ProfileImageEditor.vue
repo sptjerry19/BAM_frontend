@@ -20,6 +20,33 @@ function pick(event) {
   file.value = chosen
   preview.value = URL.createObjectURL(chosen)
 }
+const dragging = ref(false)
+let drag = null
+function startCoverDrag(event) {
+  if (avatar.value || busy.value || !source.value || (event.pointerType === 'mouse' && event.button !== 0)) return
+  const frame = event.currentTarget
+  const img = frame.querySelector('img')
+  if (!img?.naturalWidth || !img.naturalHeight) return
+  const width = frame.clientWidth, height = frame.clientHeight
+  const scale = Math.max(width / img.naturalWidth, height / img.naturalHeight)
+  const overflow = img.naturalHeight * scale - height
+  if (overflow <= 1) return
+  event.preventDefault()
+  frame.setPointerCapture(event.pointerId)
+  drag = { id: event.pointerId, startY: event.clientY, startValue: Number(position.value), overflow }
+  dragging.value = true
+}
+function moveCoverDrag(event) {
+  if (!drag || drag.id !== event.pointerId) return
+  position.value = Math.round(Math.max(0, Math.min(100, drag.startValue - (event.clientY - drag.startY) * 100 / drag.overflow)))
+}
+function endCoverDrag(event) {
+  if (!drag || drag.id !== event.pointerId) return
+  if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+  drag = null
+  dragging.value = false
+}
+
 async function save() {
   if (busy.value || (!file.value && avatar.value)) return
   busy.value = true
@@ -55,11 +82,11 @@ async function remove() {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
             Tải ảnh lên<input type="file" class="sr-only" accept="image/jpeg,image/png,image/webp,image/gif" :disabled="busy" @change="pick" />
           </label>
-          <div :class="['image-preview', avatar ? 'image-preview-avatar' : 'image-preview-cover']">
-            <img v-if="source" :src="source" :alt="avatar ? 'Ảnh đại diện xem trước' : 'Ảnh bìa xem trước'" :style="avatar ? undefined : {objectPosition:'center '+position+'%'}"/>
+          <div :class="['image-preview', avatar ? 'image-preview-avatar' : 'image-preview-cover', { 'image-cover-draggable': !avatar && source, 'is-dragging': dragging }]" @pointerdown="startCoverDrag" @pointermove="moveCoverDrag" @pointerup="endCoverDrag" @pointercancel="endCoverDrag" @lostpointercapture="endCoverDrag">
+            <img v-if="source" draggable="false" :src="source" :alt="avatar ? 'Ảnh đại diện xem trước' : 'Ảnh bìa xem trước'" :style="avatar ? undefined : {objectPosition:'center '+position+'%'}"/>
             <span v-else>{{ avatar ? profile.name?.slice(0,1) : 'Chưa có ảnh bìa' }}</span>
           </div>
-          <label v-if="!avatar && source" class="image-position">Vị trí ảnh bìa<input v-model="position" type="range" min="0" max="100" /></label>
+          <div v-if="!avatar && source" class="cover-position-controls"><p>Kéo ảnh lên hoặc xuống để căn vị trí.</p><label class="image-position">Vị trí ảnh bìa<input v-model.number="position" type="range" min="0" max="100" /><span>{{ position }}%</span></label></div>
           <p v-if="error" role="alert" class="text-red-400 text-sm">{{ error }}</p>
         </div>
         <footer>
@@ -92,4 +119,11 @@ async function remove() {
 .image-save,.image-cancel{padding:10px 22px;border-radius:8px;font-weight:700}
 .image-save:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:600px){.image-editor h2{font-size:17px}.image-body{padding:14px}.image-editor footer{padding:12px 14px}}
+.image-preview-cover{position:relative;grid-template-columns:minmax(0,1fr)}
+.image-preview-cover img{position:absolute;inset:0;pointer-events:none;user-select:none;-webkit-user-drag:none}
+.image-cover-draggable{cursor:grab;touch-action:none;user-select:none}
+.image-cover-draggable.is-dragging{cursor:grabbing}
+.cover-position-controls p{font-size:13px;color:var(--text-3);margin-bottom:8px}
+.image-position input{cursor:ew-resize}
+.image-position span{min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
 </style>
