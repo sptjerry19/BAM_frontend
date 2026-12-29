@@ -6,6 +6,7 @@ import { social, socialError, setSocialGuestPreview } from '../../api/social'
 import { levelLabels, formatCurrency } from '../../utils/labels'
 import ProfileEquipment from './social/ProfileEquipment.vue'
 import ProfileEditor from './social/ProfileEditor.vue'
+import ProfileImageEditor from './social/ProfileImageEditor.vue'
 import PostComposer from './social/PostComposer.vue'
 import PostCard from './social/PostCard.vue'
 import ProfilePeople from './social/ProfilePeople.vue'
@@ -25,7 +26,7 @@ const profile = ref(null),
   error = ref(''),
   postError = ref(''),
   busy = ref(false),
-  editing = ref(false),
+  imageEditing = ref(''),
   search = ref(''),
   saved = ref(false),
   tagged = ref(false),
@@ -47,6 +48,13 @@ const tabs = computed(() => ({
 const tab = computed(() =>
   Object.hasOwn(tabs.value, route.query.tab) ? route.query.tab : 'posts',
 )
+const visitedTabs = ref(new Set([tab.value]))
+const tabCacheEpoch = ref(0)
+watch(tab, (next) => visitedTabs.value.add(next), { flush: 'sync' })
+function resetTabCache() {
+  visitedTabs.value = new Set([tab.value])
+  tabCacheEpoch.value++
+}
 const winRate = computed(() =>
   profile.value?.matches
     ? Math.round((profile.value.wins / profile.value.matches) * 100)
@@ -60,7 +68,8 @@ async function load() {
   const current = ++version
   loading.value = true
   error.value = ''
-  editing.value = false
+  imageEditing.value = ''
+  resetTabCache()
   profile.value = null
   posts.value = []
   guestPreview.value = false
@@ -147,6 +156,7 @@ async function message() {
 }
 async function preview() {
   guestPreview.value = !guestPreview.value
+  resetTabCache()
   try {
     profile.value = await social.get(`/profiles/${profile.value.id}`, {
       as_guest: guestPreview.value ? 1 : undefined,
@@ -173,7 +183,7 @@ async function report() {
   }
 }
 watch(
-  () => [route.params.id, route.name, authUser.value?.id],
+  [() => route.params.id, () => route.name, () => authUser.value?.id],
   () => {
     saved.value = false
     tagged.value = false
@@ -209,7 +219,7 @@ onBeforeUnmount(() => {
       <p>Đang xem hồ sơ như khách.</p>
       <button class="btn-text" @click="preview">Quay lại trang của tôi</button>
     </div>
-    <div class="social-cover">
+    <div class="social-cover profile-cover">
       <img
         v-if="profile.cover"
         :src="profile.cover"
@@ -221,11 +231,16 @@ onBeforeUnmount(() => {
           >JBADMINTON / HỒ SƠ THÀNH VIÊN</span
         >
       </div>
+      <button v-if="profile.is_owner && !guestPreview" type="button" class="profile-cover-edit" @click="imageEditing = 'cover'">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="3"/></svg>
+        {{ profile.cover ? 'Chỉnh sửa ảnh bìa' : 'Thêm ảnh bìa' }}
+      </button>
     </div>
     <div class="shell">
       <header
         class="relative -mt-14 sm:-mt-20 flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-6"
       >
+        <div class="profile-avatar-wrap">
         <img
           v-if="profile.avatar"
           :src="profile.avatar"
@@ -237,6 +252,10 @@ onBeforeUnmount(() => {
           class="social-profile-avatar grid place-items-center text-5xl font-bold bg-[var(--bg-2)]"
         >
           {{ profile.name.slice(0, 1) }}
+        </div>
+          <button v-if="profile.is_owner && !guestPreview" class="profile-avatar-edit" type="button" aria-label="Cập nhật ảnh đại diện" @click="imageEditing = 'avatar'">
+            <span class="profile-avatar-camera"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="3"/></svg></span>
+          </button>
         </div>
         <div class="flex-1 min-w-0 pb-2">
           <h1
@@ -263,7 +282,7 @@ onBeforeUnmount(() => {
           <template v-if="profile.is_owner"
             ><button
               class="btn-primary px-4 py-2.5 rounded-xl text-sm font-semibold"
-              @click="editing = !editing"
+              @click="chooseTab('about')"
             >
               Chỉnh sửa hồ sơ</button
             ><button
@@ -362,25 +381,19 @@ onBeforeUnmount(() => {
       <p v-if="error" role="alert" class="text-red-400 text-sm mt-5">
         {{ error }}
       </p>
-      <ProfileEditor
-        v-if="editing && profile.is_owner"
-        class="mt-6"
-        :profile="profile"
-        @saved="refreshProfile"
-        @close="editing = false"
-      />
+      <ProfileImageEditor v-if="imageEditing && profile.is_owner && !guestPreview" :key="imageEditing" :profile="profile" :purpose="imageEditing" @saved="refreshProfile" @close="imageEditing = ''" />
       <nav
-        class="mt-6 flex gap-1 overflow-x-auto border-b border-[var(--line)]"
+        class="profile-tabs"
         aria-label="Mục hồ sơ"
       >
         <button
           v-for="(label, id) in tabs"
           :key="id"
-          class="px-4 py-4 text-sm font-semibold whitespace-nowrap border-b-2"
+          class="profile-tab"
           :class="
             tab === id
-              ? 'border-[var(--accent)] text-[var(--accent)]'
-              : 'border-transparent text-[var(--text-3)]'
+              ? 'profile-tab--active'
+              : ''
           "
           :aria-current="tab === id ? 'page' : undefined"
           @click="chooseTab(id)"
@@ -389,9 +402,9 @@ onBeforeUnmount(() => {
         </button>
       </nav>
       <div
-        class="grid lg:grid-cols-[300px_minmax(0,1fr)] gap-5 mt-5 items-start"
+        class="profile-content" :class="{ 'profile-content--single': tab !== 'posts' }"
       >
-        <aside class="space-y-5">
+        <aside v-if="visitedTabs.has('posts')" v-show="tab === 'posts'" :key="'sidebar-' + tabCacheEpoch" class="profile-sidebar space-y-5">
           <section class="surface p-5">
             <h2 class="text-xl font-bold">Giới thiệu</h2>
             <p
@@ -421,26 +434,26 @@ onBeforeUnmount(() => {
             </button>
           </section>
           <ProfileEquipment
-            v-if="tab !== 'equipment'"
             :key="`${profile.id}-${profile.can_view_equipment}`"
             :profile="profile"
             preview
             @open="chooseTab('equipment')"
           />
         </aside>
-        <main class="min-w-0 space-y-5">
-          <template v-if="tab === 'posts'">
+        <main class="profile-feed min-w-0" :key="tabCacheEpoch">
+          <div v-if="visitedTabs.has('posts')" v-show="tab === 'posts'" class="space-y-5">
+            <PostComposer v-if="profile.is_owner" @posted="loadPosts()" />
             <ProfileStories
               v-if="profile.id"
               :key="profile.id"
               :profile="profile"
               :read-only="guestPreview"
             />
-            <PostComposer v-if="profile.is_owner" @posted="loadPosts()" />
-            <div v-if="profile.id" class="flex flex-wrap gap-3 items-center">
+            <div v-if="profile.id" class="profile-post-tools">
+            <div class="profile-post-tools__header flex flex-wrap gap-3 items-center">
               <h2 class="text-xl font-bold mr-auto">Bài viết</h2>
               <button
-                class="text-sm btn-text"
+                class="profile-filter"
                 @click="
                   ($event) => {
                     tagged = !tagged
@@ -451,7 +464,7 @@ onBeforeUnmount(() => {
                 {{ tagged ? 'Tất cả bài' : 'Được gắn thẻ' }}</button
               ><button
                 v-if="profile.is_owner"
-                class="text-sm btn-text"
+                class="profile-filter"
                 @click="
                   ($event) => {
                     saved = !saved
@@ -479,6 +492,7 @@ onBeforeUnmount(() => {
                 Tìm
               </button>
             </form>
+            </div>
             <p v-if="postError" class="text-red-400 text-sm" role="alert">
               {{ postError }}
               <button class="underline" @click="loadPosts()">Thử lại</button>
@@ -511,8 +525,9 @@ onBeforeUnmount(() => {
             >
               Xem thêm bài viết
             </button>
-          </template>
-          <section v-else-if="tab === 'about'" class="surface p-6">
+          </div>
+          <ProfileEditor v-if="visitedTabs.has('about') && profile.is_owner && !guestPreview" v-show="tab === 'about'" :profile="profile" @saved="refreshProfile" />
+          <section v-if="visitedTabs.has('about') && (!profile.is_owner || guestPreview)" v-show="tab === 'about'" class="surface p-6">
             <h2 class="font-bold text-xl mb-5">Thông tin cá nhân</h2>
             <dl class="grid sm:grid-cols-2 gap-6">
               <template
@@ -557,20 +572,21 @@ onBeforeUnmount(() => {
             </dl>
           </section>
           <ProfileEquipment
-            v-else-if="tab === 'equipment'"
+            v-if="visitedTabs.has('equipment')" v-show="tab === 'equipment'"
             :profile="profile"
           />
           <ProfilePeople
-            v-else-if="tab === 'friends' && profile.id"
+            v-if="visitedTabs.has('friends') && profile.id" v-show="tab === 'friends'"
             :profile="profile"
           />
           <ProfileMedia
-            v-else-if="['photos', 'video'].includes(tab) && profile.id"
+            v-if="visitedTabs.has('photos') && profile.id" v-show="tab === 'photos'"
             :profile="profile"
-            :type="tab === 'video' ? 'video' : 'image'"
+            type="image"
           />
-          <ProfileActivity v-else-if="tab === 'activity' && profile.is_owner" />
-          <section v-else-if="tab === 'stats'" class="surface p-6">
+          <ProfileMedia v-if="visitedTabs.has('video') && profile.id" v-show="tab === 'video'" :profile="profile" type="video" />
+          <ProfileActivity v-if="visitedTabs.has('activity') && profile.is_owner && !guestPreview" v-show="tab === 'activity'" />
+          <section v-if="visitedTabs.has('stats')" v-show="tab === 'stats'" class="surface p-6">
             <h2 class="text-xl font-bold mb-5">Thành tích cầu lông</h2>
             <dl class="grid grid-cols-2 gap-6">
               <div
@@ -595,7 +611,7 @@ onBeforeUnmount(() => {
               </div>
             </dl>
           </section>
-          <p v-else class="surface p-6 text-sm text-[var(--text-3)]">
+          <p v-if="!profile.id && ['friends', 'photos', 'video'].includes(tab)" class="surface p-6 text-sm text-[var(--text-3)]">
             Chưa có nội dung để hiển thị.
           </p>
         </main>
@@ -625,3 +641,91 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.profile-cover{position:relative}
+.profile-cover-edit{position:absolute;z-index:2;right:max(16px,calc((100% - 1360px)/2));bottom:18px;display:flex;align-items:center;gap:8px;padding:10px 15px;border-radius:8px;background:#fff;color:#151515;font-size:14px;font-weight:700;box-shadow:0 3px 15px #0003;cursor:pointer;transition:background .18s}
+.profile-cover-edit:hover{background:#e9e9e9}
+.profile-avatar-wrap{position:relative;flex:none;width:fit-content}
+.profile-avatar-edit{position:absolute;inset:0;display:block;border:0;background:transparent;cursor:pointer;border-radius:50%}
+.profile-avatar-edit:hover{background:#0001}
+.profile-avatar-camera{position:absolute;right:0;bottom:0;border-radius:50%;display:grid;place-items:center;width:37px;height:37px;border:3px solid var(--bg);background:var(--bg-2);color:var(--text);box-shadow:0 2px 6px #0003}
+.profile-avatar-edit:hover .profile-avatar-camera{background:var(--line)}
+@media(max-width:600px){.profile-cover-edit{right:12px;bottom:12px;padding:8px 10px;font-size:12px}.profile-avatar-camera{width:33px;height:33px}}
+.profile-tabs {
+  width: 100%;
+  margin: 28px auto 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  scrollbar-width: thin;
+}
+.profile-tab {
+  flex: 1 0 auto;
+  padding: 13px 18px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  color: var(--text-2);
+  font-size: .875rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .18s ease, color .18s ease;
+}
+.profile-tab:hover { background: var(--bg-2); color: var(--text); }
+.profile-tab--active, .profile-tab--active:hover { background: var(--text); color: var(--bg); }
+.profile-tab:focus-visible, .profile-filter:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.profile-content {
+  width: 100%;
+  margin: 24px auto 0;
+  display: grid;
+  grid-template-columns: minmax(300px, 38%) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.profile-content--single { grid-template-columns: minmax(0, 1fr); }
+.profile-sidebar, .profile-feed { min-width: 0; }
+.profile-sidebar > section:first-child { padding: 24px; }
+.profile-sidebar dl > div { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.profile-sidebar dl > div:last-child { border: 0; }
+.profile-sidebar dl dd { margin-top: 4px; font-weight: 600; }
+.profile-post-tools {
+  display: grid;
+  gap: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px 20px;
+}
+.profile-filter {
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: .8rem;
+  font-weight: 600;
+  padding: 7px 11px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background .18s ease;
+}
+.profile-filter:hover { background: var(--bg-2); color: var(--text); }
+@media (max-width: 900px) {
+  .profile-content { grid-template-columns: 1fr; gap: 16px; }
+  .profile-sidebar { order: 2; }
+  .profile-feed { order: 1; }
+  .profile-tabs { margin-top: 20px; }
+  .profile-tab { padding: 12px 14px; }
+}
+@media (max-width: 640px) {
+  .profile-content { margin-top: 16px; }
+  .profile-post-tools { padding: 14px; }
+  .profile-sidebar > section:first-child { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-tab, .profile-filter { transition: none; }
+}
+</style>

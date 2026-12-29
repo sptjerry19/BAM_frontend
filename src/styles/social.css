@@ -58,10 +58,15 @@ body.social-dialog-open {
   padding: 0.6rem 0.7rem;
   border-radius: 0.5rem;
   font-size: 0.875rem;
+  cursor: pointer;
+  transition: background-color .16s ease, transform .16s ease;
 }
-.social-menu:hover {
-  background: var(--bg-2);
+.social-menu:not(:disabled):hover, .social-menu:focus-visible {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
 }
+.social-menu:not(:disabled):active { transform: scale(.98); }
+.social-menu:disabled { cursor: not-allowed; }
+.social-menu:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .social-cover {
   height: clamp(12rem, 28vw, 22rem);
   background: var(--bg-2);

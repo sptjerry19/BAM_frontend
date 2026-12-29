@@ -55,12 +55,14 @@ const { t, locale } = useLocale()
 const realtime = useSocialRealtime()
 useDialogFocus()
 const socialCounts = ref({ messages: 0, notifications: 0 })
-let countTimer
+let countTimer, countRequest = 0
 async function loadSocialCounts() {
+  const request = ++countRequest
   if (!authUser.value) { socialCounts.value = { messages: 0, notifications: 0 }; return }
   const id = authUser.value.id
-  try { const counts = await social.get('/me/social-counts'); if(authUser.value?.id === id) socialCounts.value = counts } catch { /* Keep the previous count during transient network failures. */ }
+  try { const counts = await social.get('/me/social-counts'); if(authUser.value?.id === id && request === countRequest) socialCounts.value = counts } catch { /* Keep the previous count during transient network failures. */ }
 }
+provide('refreshSocialCounts', loadSocialCounts)
 const unsubscribeCounts = realtime.subscribe(() => { clearTimeout(countTimer); countTimer = setTimeout(loadSocialCounts, 300) })
 watch(() => authUser.value?.id, loadSocialCounts, { immediate: true })
 onUnmounted(() => { unsubscribeCounts(); clearTimeout(countTimer) })
