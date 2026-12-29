@@ -17,6 +17,7 @@ function pick(event) {
   event.target.value = ''
   if (!chosen) return
   if (preview.value) URL.revokeObjectURL(preview.value)
+  if (avatar.value) resetAvatar()
   file.value = chosen
   preview.value = URL.createObjectURL(chosen)
 }
@@ -47,12 +48,64 @@ function endCoverDrag(event) {
   dragging.value = false
 }
 
+const avatarZoom = ref(1), avatarX = ref(50), avatarY = ref(50)
+const avatarRatio = ref(1)
+const avatarDirty = computed(() => avatarZoom.value !== 1 || avatarX.value !== 50 || avatarY.value !== 50)
+const avatarPreviewStyle = computed(() => {
+  const w = Math.max(1, avatarRatio.value) * avatarZoom.value * 100
+  const h = Math.max(1, 1 / avatarRatio.value) * avatarZoom.value * 100
+  return { width: w+'%', height: h+'%', left: -(w-100)*avatarX.value/100+'%', top: -(h-100)*avatarY.value/100+'%' }
+})
+function avatarLoaded(event) {
+  const img = event.target
+  if (avatar.value && img.naturalHeight) avatarRatio.value = img.naturalWidth / img.naturalHeight
+}
+function resetAvatar() {
+  avatarZoom.value = 1
+  avatarX.value = 50
+  avatarY.value = 50
+}
+function startAvatarDrag(event) {
+  if (busy.value || !source.value || (event.pointerType === 'mouse' && event.button !== 0)) return
+  const frame = event.currentTarget
+  const size = frame.clientWidth
+  const ox = (Math.max(1,avatarRatio.value)*avatarZoom.value-1)*size
+  const oy = (Math.max(1,1/avatarRatio.value)*avatarZoom.value-1)*size
+  if (ox <= 1 && oy <= 1) return
+  event.preventDefault()
+  frame.setPointerCapture(event.pointerId)
+  drag = { id:event.pointerId, startX:event.clientX, startY:event.clientY, x:avatarX.value, y:avatarY.value, ox, oy }
+  dragging.value = true
+}
+function moveAvatarDrag(event) {
+  if (!drag || drag.id !== event.pointerId) return
+  if (drag.ox > 1) avatarX.value = Math.max(0,Math.min(100,drag.x-(event.clientX-drag.startX)*100/drag.ox))
+  if (drag.oy > 1) avatarY.value = Math.max(0,Math.min(100,drag.y-(event.clientY-drag.startY)*100/drag.oy))
+}
+async function cropAvatarFile() {
+  const img = new Image()
+  img.crossOrigin = 'anonymous'
+  img.src = source.value
+  try { await img.decode() } catch { throw { api:{message:'Không thể đọc ảnh hiện tại để căn chỉnh. Hãy tải ảnh lên lại.'} } }
+  const crop = Math.min(img.naturalWidth,img.naturalHeight)/avatarZoom.value
+  const x = (img.naturalWidth-crop)*avatarX.value/100
+  const y = (img.naturalHeight-crop)*avatarY.value/100
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = Math.min(768,Math.max(1,Math.round(crop)))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas unavailable')
+  ctx.drawImage(img,x,y,crop,crop,0,0,canvas.width,canvas.height)
+  const blob = await new Promise((resolve,reject) => canvas.toBlob(b=>b?resolve(b):reject(new Error('Crop failed')),'image/png'))
+  return new File([blob],'avatar-cropped.png',{type:'image/png'})
+}
+
 async function save() {
-  if (busy.value || (!file.value && avatar.value)) return
+  if (busy.value || (!file.value && avatar.value && !avatarDirty.value)) return
   busy.value = true
   error.value = ''
   try {
-    if (file.value) await uploadSocialMedia(file.value, props.purpose)
+    if (avatar.value && avatarDirty.value) await uploadSocialMedia(await cropAvatarFile(), props.purpose)
+    else if (file.value) await uploadSocialMedia(file.value, props.purpose)
     if (!avatar.value) await social.patch('/me/profile', { cover_position: Number(position.value) })
     replaceUser(await getMe())
     emit('saved')
@@ -82,17 +135,22 @@ async function remove() {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
             Tải ảnh lên<input type="file" class="sr-only" accept="image/jpeg,image/png,image/webp,image/gif" :disabled="busy" @change="pick" />
           </label>
-          <div :class="['image-preview', avatar ? 'image-preview-avatar' : 'image-preview-cover', { 'image-cover-draggable': !avatar && source, 'is-dragging': dragging }]" @pointerdown="startCoverDrag" @pointermove="moveCoverDrag" @pointerup="endCoverDrag" @pointercancel="endCoverDrag" @lostpointercapture="endCoverDrag">
-            <img v-if="source" draggable="false" :src="source" :alt="avatar ? 'Ảnh đại diện xem trước' : 'Ảnh bìa xem trước'" :style="avatar ? undefined : {objectPosition:'center '+position+'%'}"/>
+          <div :class="['image-preview', avatar ? 'image-preview-avatar' : 'image-preview-cover', { 'image-cover-draggable': !avatar && source, 'image-avatar-draggable': avatar && source, 'is-dragging': dragging }]" @pointerdown="avatar ? startAvatarDrag($event) : startCoverDrag($event)" @pointermove="avatar ? moveAvatarDrag($event) : moveCoverDrag($event)" @pointerup="endCoverDrag" @pointercancel="endCoverDrag" @lostpointercapture="endCoverDrag">
+            <img v-if="source" draggable="false" :src="source" :alt="avatar ? 'Ảnh đại diện xem trước' : 'Ảnh bìa xem trước'" :style="avatar ? avatarPreviewStyle : {objectPosition:'center '+position+'%'}" @load="avatarLoaded"/>
             <span v-else>{{ avatar ? profile.name?.slice(0,1) : 'Chưa có ảnh bìa' }}</span>
           </div>
           <div v-if="!avatar && source" class="cover-position-controls"><p>Kéo ảnh lên hoặc xuống để căn vị trí.</p><label class="image-position">Vị trí ảnh bìa<input v-model.number="position" type="range" min="0" max="100" /><span>{{ position }}%</span></label></div>
+          <div v-if="avatar && source" class="cover-position-controls">
+            <p>Phóng to rồi kéo ảnh theo ý bạn để căn khung tròn.</p>
+            <label class="image-position">Thu phóng<input v-model.number="avatarZoom" type="range" min="1" max="3" step="0.05" aria-label="Thu phóng ảnh đại diện" /><span>{{ Math.round(avatarZoom*100) }}%</span></label>
+            <button v-if="avatarDirty" type="button" class="image-reset" @click="resetAvatar">Đặt lại</button>
+          </div>
           <p v-if="error" role="alert" class="text-red-400 text-sm">{{ error }}</p>
         </div>
         <footer>
           <button v-if="profile[purpose]" type="button" class="image-remove" :disabled="busy" @click="remove">Xóa ảnh</button>
           <button type="button" class="btn-ghost image-cancel" :disabled="busy" @click="emit('close')">Hủy</button>
-          <button type="button" class="btn-primary image-save" :disabled="busy || (!file && (avatar || !source || Number(position) === Number(profile.cover_position ?? 50)))" @click="save">{{ busy ? 'Đang xử lý…' : 'Lưu' }}</button>
+          <button type="button" class="btn-primary image-save" :disabled="busy || (!file && (!source || (avatar ? !avatarDirty : Number(position) === Number(profile.cover_position ?? 50))))" @click="save">{{ busy ? 'Đang xử lý…' : 'Lưu' }}</button>
         </footer>
       </div>
     </dialog>
@@ -126,4 +184,9 @@ async function remove() {
 .cover-position-controls p{font-size:13px;color:var(--text-3);margin-bottom:8px}
 .image-position input{cursor:ew-resize}
 .image-position span{min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
+.image-preview-avatar{position:relative}
+.image-preview-avatar img{position:absolute;max-width:none;max-height:none;object-fit:fill;pointer-events:none;user-select:none;-webkit-user-drag:none}
+.image-avatar-draggable{cursor:grab;touch-action:none;user-select:none}
+.image-avatar-draggable.is-dragging{cursor:grabbing}
+.image-reset{margin-top:9px;font-size:13px;color:var(--text-2);cursor:pointer;text-decoration:underline}
 </style>
