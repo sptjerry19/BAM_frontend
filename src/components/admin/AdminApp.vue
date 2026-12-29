@@ -234,4 +234,4 @@ onUnmounted(() => {
   </div>
 </template>
 
-<style scoped>.admin-main__inner--wide{max-width:1760px}</style>
+<style scoped>.admin-main__inner.admin-main__inner--dashboard,.admin-main__inner.admin-main__inner--wide{max-width:1760px}</style>
