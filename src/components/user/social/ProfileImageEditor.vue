@@ -1,0 +1,95 @@
+<script setup>
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { social, socialError, uploadSocialMedia } from '../../../api/social'
+import { useAuth } from '../../../composables/useAuth'
+import { getMe } from '../../../api'
+const props = defineProps({ profile: Object, purpose: String })
+const emit = defineEmits(['saved', 'close'])
+const { replaceUser } = useAuth()
+const dialog = ref(null), file = ref(null), preview = ref(''), busy = ref(false), error = ref('')
+const position = ref(props.profile.cover_position ?? 50)
+const avatar = computed(() => props.purpose === 'avatar')
+const source = computed(() => preview.value || props.profile[props.purpose])
+onMounted(() => dialog.value?.showModal())
+onBeforeUnmount(() => { if (preview.value) URL.revokeObjectURL(preview.value) })
+function pick(event) {
+  const chosen = event.target.files?.[0]
+  event.target.value = ''
+  if (!chosen) return
+  if (preview.value) URL.revokeObjectURL(preview.value)
+  file.value = chosen
+  preview.value = URL.createObjectURL(chosen)
+}
+async function save() {
+  if (busy.value || (!file.value && avatar.value)) return
+  busy.value = true
+  error.value = ''
+  try {
+    if (file.value) await uploadSocialMedia(file.value, props.purpose)
+    if (!avatar.value) await social.patch('/me/profile', { cover_position: Number(position.value) })
+    replaceUser(await getMe())
+    emit('saved')
+    emit('close')
+  } catch (e) { error.value = socialError(e) }
+  finally { busy.value = false }
+}
+async function remove() {
+  busy.value = true
+  error.value = ''
+  try {
+    await social.delete('/me/profile-image/' + props.purpose)
+    replaceUser(await getMe())
+    emit('saved')
+    emit('close')
+  } catch(e) { error.value = socialError(e) }
+  finally { busy.value = false }
+}
+</script>
+<template>
+  <Teleport to="body">
+    <dialog ref="dialog" class="image-editor" aria-labelledby="image-editor-title" @cancel.prevent="!busy && emit('close')" @click.self="!busy && emit('close')">
+      <div class="image-editor-panel">
+        <header><h2 id="image-editor-title">{{ avatar ? 'Cập nhật ảnh đại diện' : 'Cập nhật ảnh bìa' }}</h2><button type="button" class="image-close" aria-label="Đóng" :disabled="busy" @click="emit('close')">×</button></header>
+        <div class="image-body">
+          <label class="image-upload" :class="{'is-busy':busy}">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg>
+            Tải ảnh lên<input type="file" class="sr-only" accept="image/jpeg,image/png,image/webp,image/gif" :disabled="busy" @change="pick" />
+          </label>
+          <div :class="['image-preview', avatar ? 'image-preview-avatar' : 'image-preview-cover']">
+            <img v-if="source" :src="source" :alt="avatar ? 'Ảnh đại diện xem trước' : 'Ảnh bìa xem trước'" :style="avatar ? undefined : {objectPosition:'center '+position+'%'}"/>
+            <span v-else>{{ avatar ? profile.name?.slice(0,1) : 'Chưa có ảnh bìa' }}</span>
+          </div>
+          <label v-if="!avatar && source" class="image-position">Vị trí ảnh bìa<input v-model="position" type="range" min="0" max="100" /></label>
+          <p v-if="error" role="alert" class="text-red-400 text-sm">{{ error }}</p>
+        </div>
+        <footer>
+          <button v-if="profile[purpose]" type="button" class="image-remove" :disabled="busy" @click="remove">Xóa ảnh</button>
+          <button type="button" class="btn-ghost image-cancel" :disabled="busy" @click="emit('close')">Hủy</button>
+          <button type="button" class="btn-primary image-save" :disabled="busy || (!file && (avatar || !source || Number(position) === Number(profile.cover_position ?? 50)))" @click="save">{{ busy ? 'Đang xử lý…' : 'Lưu' }}</button>
+        </footer>
+      </div>
+    </dialog>
+  </Teleport>
+</template>
+<style scoped>
+.image-editor{position:fixed;inset:0;margin:auto;padding:0;width:min(700px,calc(100vw - 24px));max-width:none;max-height:92dvh;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);box-shadow:0 20px 70px #0006}
+.image-editor::backdrop{background:#0008;backdrop-filter:blur(2px)}
+.image-editor header{position:relative;display:flex;align-items:center;justify-content:center;min-height:62px;border-bottom:1px solid var(--line);padding:12px 52px}
+.image-editor h2{font-size:20px;font-weight:800;text-align:center}
+.image-close{position:absolute;right:14px;border-radius:50%;background:var(--bg-2);width:36px;height:36px;font-size:27px;line-height:1;cursor:pointer;color:var(--text-2)}
+.image-body{padding:18px;display:grid;gap:18px}
+.image-upload{display:flex;align-items:center;justify-content:center;gap:10px;background:color-mix(in srgb,#1877f2 14%,var(--bg));color:#4191ff;font-weight:700;padding:13px;border-radius:8px;cursor:pointer}
+.image-upload:hover{background:color-mix(in srgb,#1877f2 22%,var(--bg))}
+.image-upload.is-busy{opacity:.5;pointer-events:none}
+.image-preview{overflow:hidden;background:var(--bg-2);display:grid;place-items:center;color:var(--text-3);border:1px solid var(--line)}
+.image-preview img{width:100%;height:100%;object-fit:cover}
+.image-preview-avatar{width:min(290px,70vw);aspect-ratio:1;border-radius:50%;margin:0 auto;font-size:65px;font-weight:800}
+.image-preview-cover{width:100%;aspect-ratio:2.9;border-radius:8px}
+.image-position{display:flex;align-items:center;gap:18px;color:var(--text-3);font-size:14px}
+.image-position input{flex:1;min-width:0;accent-color:#1877f2}
+.image-editor footer{border-top:1px solid var(--line);padding:14px 18px;display:flex;gap:10px;justify-content:flex-end;align-items:center}
+.image-remove{margin-right:auto;color:#d76868;font-size:14px;cursor:pointer}
+.image-save,.image-cancel{padding:10px 22px;border-radius:8px;font-weight:700}
+.image-save:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:600px){.image-editor h2{font-size:17px}.image-body{padding:14px}.image-editor footer{padding:12px 14px}}
+</style>
