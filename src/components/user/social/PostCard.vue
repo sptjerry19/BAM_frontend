@@ -24,6 +24,7 @@ const auth = useAuth()
 const isAuthenticated = computed(
   () => auth.isAuthenticated.value && !props.readOnly,
 )
+const isOwnPost = computed(() => auth.user.value?.id != null && String(auth.user.value.id) === String(props.post.author?.id))
 const error = ref(''),
   busy = ref(false),
   editing = ref(false),
@@ -432,7 +433,7 @@ async function searchPeople() {
       <button type="button" class="post-action" aria-label="Bình luận" title="Bình luận" :disabled="busy" @click="commentsOpen ? commentsOpen = false : act(() => loadComments())">
         <svg class="post-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11a8.7 8.7 0 0 1-9 9 9.6 9.6 0 0 1-4.1-.9L3 21l1.6-4.9A8.9 8.9 0 0 1 3 11a9 9 0 0 1 18 0Z"/></svg>
       </button>
-      <button type="button" class="post-action" aria-label="Chia sẻ" title="Chia sẻ" @click="shareOpen = true">
+      <button v-if="!isOwnPost" type="button" class="post-action" aria-label="Chia sẻ" title="Chia sẻ" @click="shareOpen = true">
         <svg class="post-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 3 8 7-8 7v-4c-5.5 0-8.6 2.3-11 7 0-8.4 4.3-12 11-12V3Z"/></svg>
       </button>
       <RouterLink v-if="!isAuthenticated" to="/login" class="text-sm py-2 btn-text">Đăng nhập để tương tác</RouterLink>
@@ -686,7 +687,7 @@ async function searchPeople() {
         <p v-if="error" class="text-red-400 text-sm mt-4">{{ error }}</p>
       </section>
     </div>
-    <PostShareDialog v-if="shareOpen" :post="post" :read-only="readOnly" @close="shareOpen = false" @shared="emit('changed')" />
+    <PostShareDialog v-if="shareOpen && !isOwnPost" :post="post" :read-only="readOnly" @close="shareOpen = false" @shared="emit('changed')" />
   </article>
 </template>
 
