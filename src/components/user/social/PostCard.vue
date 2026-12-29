@@ -1,8 +1,9 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { social, socialError, uploadSocialMedia } from '../../../api/social'
 import { useAuth } from '../../../composables/useAuth'
 import SocialMedia from './SocialMedia.vue'
+import PostShareDialog from './PostShareDialog.vue'
 const props = defineProps({ post: Object, readOnly: Boolean })
 const keepMedia = ref([]),
   newFiles = ref([])
@@ -38,7 +39,6 @@ const comments = ref([]),
   commentDraft = ref('')
 const mediaIndex = ref(-1),
   shareOpen = ref(false),
-  shareText = ref(''),
   copied = ref(false)
 const tagMedia = ref(null),
   reportSubject = ref(null)
@@ -61,6 +61,59 @@ const reactions = {
   sad: 'Buồn',
   angry: 'Phẫn nộ',
 }
+const reactionIcons = { like: '👍', love: '❤️', care: '🥰', haha: '😆', wow: '😮', sad: '😢', angry: '😡' }
+const reactionOpen = ref(false), reactionAnchor = ref(null)
+let reactionTimer, closeReactionTimer, heldReaction = false
+function clearReactionTimers() {
+  clearTimeout(reactionTimer)
+  clearTimeout(closeReactionTimer)
+}
+function showReactions(event) {
+  if (event?.pointerType !== 'mouse') return
+  clearReactionTimers()
+  reactionTimer = setTimeout(() => { reactionOpen.value = true }, 180)
+}
+function hideReactions(event) {
+  if (event?.pointerType && event.pointerType !== 'mouse') return
+  clearReactionTimers()
+  closeReactionTimer = setTimeout(() => { reactionOpen.value = false }, 220)
+}
+function pressReaction(event) {
+  if (event.pointerType === 'mouse') return
+  heldReaction = false
+  clearReactionTimers()
+  reactionTimer = setTimeout(() => { heldReaction = true; reactionOpen.value = true }, 420)
+}
+function releaseReaction() { clearTimeout(reactionTimer) }
+function toggleLike() {
+  if (heldReaction) { heldReaction = false; return }
+  reactionOpen.value = false
+  clearReactionTimers()
+  react(props.post.my_reaction ? '' : 'like')
+}
+function pickReaction(key) {
+  reactionOpen.value = false
+  clearReactionTimers()
+  react(props.post.my_reaction === key ? '' : key)
+}
+function closeReactionOnBlur(event) {
+  if (!event.currentTarget.contains(event.relatedTarget)) hideReactions()
+}
+function closeReactionOutside(event) {
+  if (!reactionAnchor.value?.contains(event.target)) {
+    clearReactionTimers()
+    reactionOpen.value = false
+  }
+}
+watch(reactionOpen, (open) => {
+  if (open) document.addEventListener('pointerdown', closeReactionOutside)
+  else document.removeEventListener('pointerdown', closeReactionOutside)
+})
+onBeforeUnmount(() => {
+  clearReactionTimers()
+  document.removeEventListener('pointerdown', closeReactionOutside)
+})
+
 async function act(fn) {
   if (busy.value) return
   busy.value = true
@@ -148,7 +201,7 @@ async function searchPeople() {
 }
 </script>
 <template>
-  <article class="surface overflow-hidden">
+  <article class="surface social-post-card">
     <header class="p-5 flex gap-3 items-center">
       <RouterLink :to="`/users/${post.author.id}`" class="shrink-0"
         ><img
@@ -172,7 +225,7 @@ async function searchPeople() {
           <span v-if="post.pinned">· Đã ghim</span>
         </p>
       </div>
-      <details class="relative text-sm">
+      <details class="relative text-sm post-options">
         <summary
           class="cursor-pointer btn-ghost px-3 py-2 rounded-lg"
           aria-label="Tùy chọn bài viết"
@@ -180,7 +233,7 @@ async function searchPeople() {
           •••
         </summary>
         <div
-          class="absolute z-20 right-0 w-52 surface p-2 grid gap-1 shadow-lg"
+          class="absolute right-0 w-52 surface p-2 grid gap-1 shadow-lg post-options-menu"
         >
           <template v-if="post.can_manage"
             ><button class="social-menu" @click="edit">Chỉnh sửa</button
@@ -356,39 +409,35 @@ async function searchPeople() {
         {{ post.comment_count }} bình luận
       </button>
     </div>
-    <div class="flex flex-wrap gap-2 p-3 border-t border-[var(--line)]">
-      <select
-        v-if="isAuthenticated"
-        :value="post.my_reaction || ''"
-        aria-label="Thả cảm xúc"
-        class="btn-ghost px-3 py-2 rounded-lg text-sm"
-        :disabled="busy"
-        @change="react($event.target.value)"
-      >
-        <option value="">Cảm xúc</option>
-        <option v-for="(label, key) in reactions" :key="key" :value="key">
-          {{ label }}
-        </option>
-      </select>
-      <button
-        class="btn-ghost px-3 py-2 rounded-lg text-sm"
-        :disabled="busy"
-        @click="act(() => loadComments())"
-      >
-        Bình luận</button
-      ><button
-        class="btn-ghost px-3 py-2 rounded-lg text-sm"
-        @click="shareOpen = true"
-      >
-        Chia sẻ
+    <div class="post-actions">
+      <div v-if="isAuthenticated" ref="reactionAnchor" class="reaction-wrap" @pointerenter="showReactions" @pointerleave="hideReactions" @focusout="closeReactionOnBlur" @keydown.esc="reactionOpen = false">
+        <button type="button" class="post-action reaction-main" :class="{ 'reaction-selected': post.my_reaction }"
+          aria-label="Thả cảm xúc" :aria-pressed="!!post.my_reaction" :aria-expanded="reactionOpen"
+          :title="post.my_reaction ? reactions[post.my_reaction] : 'Thích'" :disabled="busy"
+          @pointerdown="pressReaction" @pointerup="releaseReaction" @pointercancel="releaseReaction"
+          @contextmenu.prevent @keydown.down.prevent="reactionOpen = true" @click="toggleLike">
+          <span v-if="post.my_reaction && post.my_reaction !== 'like'" class="post-current-emoji" aria-hidden="true">{{ reactionIcons[post.my_reaction] }}</span>
+          <svg v-else class="post-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 10v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3Zm0 0 5-7c1.3-1.8 3.5-.7 3.5 1.5L15 9h4.5a2 2 0 0 1 2 2.4l-1.6 7a3 3 0 0 1-3 2.6H7"/>
+          </svg>
+        </button>
+        <Transition name="reaction-pop">
+          <div v-if="reactionOpen" class="reaction-picker" role="group" aria-label="Chọn cảm xúc" @pointerenter="clearReactionTimers">
+            <button v-for="(label,key) in reactions" :key="key" type="button" class="reaction-option"
+              :class="{ 'reaction-option-selected': post.my_reaction === key }" :aria-label="label" :title="label"
+              :disabled="busy" @click="pickReaction(key)"><span aria-hidden="true">{{ reactionIcons[key] }}</span></button>
+          </div>
+        </Transition>
+      </div>
+      <button type="button" class="post-action" aria-label="Bình luận" title="Bình luận" :disabled="busy" @click="commentsOpen ? commentsOpen = false : act(() => loadComments())">
+        <svg class="post-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11a8.7 8.7 0 0 1-9 9 9.6 9.6 0 0 1-4.1-.9L3 21l1.6-4.9A8.9 8.9 0 0 1 3 11a9 9 0 0 1 18 0Z"/></svg>
       </button>
-      <RouterLink
-        v-if="!isAuthenticated"
-        to="/login"
-        class="text-sm py-2 btn-text"
-        >Đăng nhập để tương tác</RouterLink
-      >
+      <button type="button" class="post-action" aria-label="Chia sẻ" title="Chia sẻ" @click="shareOpen = true">
+        <svg class="post-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 3 8 7-8 7v-4c-5.5 0-8.6 2.3-11 7 0-8.4 4.3-12 11-12V3Z"/></svg>
+      </button>
+      <RouterLink v-if="!isAuthenticated" to="/login" class="text-sm py-2 btn-text">Đăng nhập để tương tác</RouterLink>
     </div>
+
     <p v-if="error" role="alert" class="px-5 pb-4 text-sm text-red-400">
       {{ error }}
     </p>
@@ -521,7 +570,7 @@ async function searchPeople() {
       </section>
     </div>
     <div
-      v-if="deleting || shareOpen || reportOpen || tagOpen"
+      v-if="deleting || reportOpen || tagOpen"
       class="social-overlay"
       @click.self="
         ($event) => {
@@ -571,41 +620,6 @@ async function searchPeople() {
           >
             Xác nhận
           </button></template
-        >
-        <template v-if="shareOpen"
-          ><h3 class="text-xl font-bold mb-4">Chia sẻ bài viết</h3>
-          <button class="btn-text mb-4" @click="copyLink">
-            {{ copied ? 'Đã sao chép liên kết' : 'Sao chép liên kết' }}
-          </button>
-          <form
-            v-if="isAuthenticated && post.audience === 'public' && !post.shared"
-            @submit.prevent="
-              ($event) => {
-                act(async () => {
-                  await social.post('/posts', {
-                    body: shareText,
-                    shared_post_id: post.id,
-                    audience: 'public',
-                  })
-                  shareOpen = false
-                  emit('changed')
-                })
-              }
-            "
-          >
-            <textarea
-              v-model="shareText"
-              class="social-input"
-              maxlength="10000"
-              placeholder="Thêm lời nhắn…"
-              aria-label="Nội dung chia sẻ"
-            /><button
-              class="btn-primary px-4 py-2 rounded-xl mt-3"
-              :disabled="busy"
-            >
-              Chia sẻ lên hồ sơ
-            </button>
-          </form></template
         >
         <form
           v-if="reportOpen"
@@ -672,5 +686,37 @@ async function searchPeople() {
         <p v-if="error" class="text-red-400 text-sm mt-4">{{ error }}</p>
       </section>
     </div>
+    <PostShareDialog v-if="shareOpen" :post="post" :read-only="readOnly" @close="shareOpen = false" @shared="emit('changed')" />
   </article>
 </template>
+
+<style scoped>
+.social-post-card{position:relative;overflow:visible}
+.social-post-card:has(.post-options[open]){z-index:21}
+.post-options>summary{display:flex;align-items:center;justify-content:center;list-style:none;min-width:42px;cursor:pointer}
+.post-options>summary:hover,.post-options[open]>summary,.post-options>summary:focus-visible{background:color-mix(in srgb,var(--text) 12%,transparent)}
+.post-options>summary::-webkit-details-marker{display:none}
+.post-options-menu{z-index:30;top:calc(100% + 6px);background:var(--bg-2);background-image:none;box-shadow:0 12px 28px #0005;max-height:min(380px,65dvh);overflow-y:auto}
+.post-actions{display:flex;align-items:center;gap:6px;padding:7px 15px;border-top:1px solid var(--line)}
+.post-action,.reaction-wrap{flex:0 0 48px;min-width:0}
+.reaction-wrap{position:relative;display:flex}
+.post-action{display:flex;align-items:center;justify-content:center;min-height:43px;border:0;border-radius:8px;color:var(--text-2);cursor:pointer;transition:background .16s,color .16s,transform .16s}
+.post-action-icon{height:24px;width:24px;display:block}
+.post-action:not(:disabled):hover,.post-action:focus-visible{background:color-mix(in srgb,var(--text) 10%,transparent);color:var(--text)}
+.post-action:not(:disabled):active{transform:scale(.96)}
+.post-action:disabled{cursor:not-allowed;opacity:.6}
+.reaction-main{width:100%;flex:1;touch-action:manipulation}
+.reaction-selected,.reaction-selected:hover{color:#1877f2!important}
+.post-current-emoji{font-size:25px;line-height:1}
+.reaction-picker{position:absolute;z-index:40;left:4px;bottom:100%;display:flex;align-items:center;gap:5px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:6px 9px;box-shadow:0 8px 28px #0004;white-space:nowrap}
+.reaction-option{display:grid;place-items:center;width:42px;height:42px;font-size:33px;line-height:1;border:0;border-radius:50%;cursor:pointer;transition:transform .17s cubic-bezier(.2,.8,.3,1.4),background .17s;transform-origin:bottom center}
+.reaction-option:hover,.reaction-option:focus-visible{transform:scale(1.27) translateY(-4px);background:color-mix(in srgb,var(--text) 8%,transparent)}
+.reaction-option-selected{background:color-mix(in srgb,#1877f2 18%,transparent)}
+.reaction-option:disabled{opacity:.5;cursor:not-allowed}
+.reaction-pop-enter-active,.reaction-pop-leave-active{transition:opacity .16s,transform .18s}
+.reaction-pop-enter-from,.reaction-pop-leave-to{opacity:0;transform:translateY(8px) scale(.93)}
+.social-post-card:has(.reaction-picker){z-index:21}
+@media(max-width:500px){.post-actions{padding:6px 9px}.reaction-picker{left:0;gap:2px;padding:5px 6px}.reaction-option{width:36px;height:40px;font-size:29px}}
+@media(prefers-reduced-motion:reduce){.reaction-option,.post-action,.reaction-pop-enter-active,.reaction-pop-leave-active{transition:none}}
+
+</style>
