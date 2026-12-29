@@ -4,6 +4,7 @@ import { contentStudio, contentStudioError } from '../../../api/contentStudio'
 import { PUBLICATION_LABELS, SLOT_LABELS, pillStyle, fmt, isWebUrl } from './labels'
 
 const props = defineProps({
+  viewMode: { type: String, default: 'publishing' },
   refreshKey: { type: Number, default: 0 },
   // outcome code TikTok's redirect brought back (?tiktok=...)
   outcome: { type: String, default: '' },
@@ -99,11 +100,12 @@ watch(() => props.refreshKey, load, { immediate: true })
 
 <template>
   <section class="surface p-5 sm:p-6 mb-5 text-[13px]">
-    <h2 class="font-heading font-bold text-[18px]">Đăng bài và số liệu</h2>
+    <div class="publishing-heading"><p class="eyebrow">{{ props.viewMode === 'analytics' ? 'Performance' : 'Distribution' }}</p><h2>{{ props.viewMode === 'analytics' ? 'Hiệu suất nội dung' : 'Quản lý xuất bản' }}</h2><p>{{ props.viewMode === 'analytics' ? 'Theo dõi kết quả thật của nội dung đã đăng trong 28 ngày.' : 'Kiểm tra kết nối TikTok, lịch gửi và trạng thái các bài.' }}</p></div>
     <p v-if="OUTCOMES[outcome]" role="status" class="mt-2">{{ OUTCOMES[outcome] }}</p>
     <p v-if="notice" role="status" class="mt-2" style="color: #84cc16">{{ notice }}</p>
     <p v-if="error" role="alert" class="mt-2" style="color: #ef4444">{{ error }}</p>
 
+    <template v-if="props.viewMode === 'publishing'">
     <!-- Connection -->
     <div v-if="health" class="mt-3">
       <div class="flex flex-wrap items-center gap-2">
@@ -169,6 +171,15 @@ watch(() => props.refreshKey, load, { immediate: true })
       </li>
     </ul>
 
+    </template>
+    <template v-if="props.viewMode === 'analytics'">
+      <div v-if="score" class="metrics-kpis">
+        <div><span>Bài đã đăng</span><strong>{{ score.totals.posts }}</strong></div>
+        <div><span>Bài có số liệu</span><strong>{{ score.totals.measured }}</strong></div>
+        <div><span>Lượt xem trung bình</span><strong>{{ score.totals.avg_views ?? '—' }}</strong></div>
+        <div><span>Tỷ lệ tương tác</span><strong>{{ score.totals.engagement_rate == null ? '—' : score.totals.engagement_rate + '%' }}</strong></div>
+      </div>
+      <div v-if="score && !score.totals.posts" class="metrics-empty"><span>▥</span><strong>Chưa có dữ liệu hiệu suất</strong><p>Khi nội dung đã đăng và có số liệu, bảng phân tích theo nhóm sẽ tự xuất hiện.</p></div>
     <!-- Scorecard -->
     <template v-if="score && score.totals.posts">
       <h3 class="mt-5 font-semibold">28 ngày gần đây</h3>
@@ -196,5 +207,10 @@ watch(() => props.refreshKey, load, { immediate: true })
       </div>
       <p class="mt-1" style="color: var(--text-3)">* Mẫu còn quá ít để kết luận.</p>
     </template>
+    </template>
   </section>
 </template>
+
+<style scoped>
+.publishing-heading h2{font-size:26px;font-weight:800;margin:5px 0}.publishing-heading>p:last-child{color:var(--text-3);font-size:14px;line-height:1.5}.metrics-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0}.metrics-kpis>div{border:1px solid var(--line);border-radius:14px;background:var(--bg-2);padding:20px}.metrics-kpis span{display:block;color:var(--text-3);font-size:13px;margin-bottom:9px}.metrics-kpis strong{font-size:31px;font-weight:800;line-height:1.2}.metrics-empty{display:grid;justify-items:center;align-content:center;gap:10px;text-align:center;min-height:240px;color:var(--text-3);border:1px dashed var(--line);border-radius:14px}.metrics-empty span{display:grid;place-items:center;width:52px;height:52px;background:var(--bg-2);border-radius:14px;font-size:25px}.metrics-empty strong{font-size:17px;color:var(--text)}.metrics-empty p{padding:0 12px;max-width:400px}@media(max-width:800px){.metrics-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics-kpis>div{padding:14px}.metrics-kpis strong{font-size:24px}}
+</style>

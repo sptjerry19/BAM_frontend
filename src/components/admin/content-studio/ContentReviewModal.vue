@@ -191,7 +191,7 @@ onUnmounted(() => {
         role="dialog"
         aria-modal="true"
         :aria-label="`Duyệt bài ${itemId}`"
-        class="modal-sheet glass-strong w-full sm:max-w-3xl max-h-[92dvh] overflow-y-auto p-5 sm:p-6 text-[13px]"
+        class="studio-review-motion modal-sheet glass-strong w-full sm:max-w-[1440px] max-h-[92dvh] overflow-y-auto p-5 sm:p-8 text-[14px]"
       >
         <div class="flex items-start justify-between gap-3">
           <div>
@@ -223,7 +223,7 @@ onUnmounted(() => {
           <p v-else-if="!data.render.images.length" class="mt-4" style="color: var(--text-2)">Chưa có ảnh nào được dựng.</p>
           <div v-else class="mt-4 flex gap-3 overflow-x-auto pb-2">
             <a v-for="img in images" :key="img.index" :href="img.url" target="_blank" rel="noopener" class="shrink-0">
-              <img :src="img.url" :alt="`Slide ${img.index}`" class="rounded-lg h-72" style="aspect-ratio: 9 / 16" />
+              <img :src="img.url" :alt="`Slide ${img.index}`" class="rounded-lg h-80 sm:h-[440px]" style="aspect-ratio: 9 / 16" />
             </a>
           </div>
           <p v-if="imageError" style="color: #ef4444">

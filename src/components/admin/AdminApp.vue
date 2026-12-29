@@ -29,7 +29,7 @@ const navItems = [
 ]
 
 const currentNav = computed(
-  () => navItems.find((i) => i.name === route.name) || navItems[0],
+  () => navItems.find((i) => i.name === (route.meta.adminSection || route.name)) || navItems[0],
 )
 
 function checkMobile() {
@@ -94,7 +94,7 @@ onUnmounted(() => {
           v-for="item in navItems"
           :key="item.name"
           :to="{ name: item.name }"
-          class="admin-nav-link w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-[14px] font-semibold"
+          :class="{ 'router-link-active': currentNav.name === item.name }" class="admin-nav-link w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-[14px] font-semibold"
         >
           <Icon :name="item.icon" :size="18" />
           <span>{{ item.label }}</span>
@@ -166,7 +166,7 @@ onUnmounted(() => {
             v-for="item in navItems"
             :key="item.name"
             :to="{ name: item.name }"
-            class="admin-nav-link w-full flex items-center gap-3 px-3.5 py-3.5 rounded-xl text-[14px] font-semibold"
+            :class="{ 'router-link-active': currentNav.name === item.name }" class="admin-nav-link w-full flex items-center gap-3 px-3.5 py-3.5 rounded-xl text-[14px] font-semibold"
           >
             <Icon :name="item.icon" :size="18" />
             <span>{{ item.label }}</span>
@@ -214,7 +214,7 @@ onUnmounted(() => {
       </header>
 
       <main class="admin-main flex-1 overflow-y-auto overscroll-contain">
-        <div class="admin-main__inner">
+        <div class="admin-main__inner" :class="{ 'admin-main__inner--dashboard': route.name === 'admin-dashboard', 'admin-main__inner--wide': ['admin-courts','admin-court-detail','admin-products','admin-members','admin-news','admin-social-reports','admin-content-studio'].includes(route.name) }">
           <RouterView v-slot="{ Component, route: current }">
             <AnimatePresence mode="wait">
               <motion.div
@@ -233,3 +233,5 @@ onUnmounted(() => {
     </div>
   </div>
 </template>
+
+<style scoped>.admin-main__inner--wide{max-width:1760px}</style>

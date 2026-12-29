@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { motion, AnimatePresence } from 'motion-v'
 import { useAuth } from './composables/useAuth'
@@ -7,6 +7,7 @@ import { useLocale } from './composables/useLocale'
 import SiteIntro from './components/common/SiteIntro.vue'
 
 const route = useRoute()
+const introContentReady = ref(false)
 const { bootstrapped } = useAuth()
 const { locale, t } = useLocale()
 
@@ -26,10 +27,10 @@ watch(
 </script>
 
 <template>
-  <SiteIntro v-if="route.name !== 'portfolio'" :ready="bootstrapped" />
+  <SiteIntro v-if="route.name !== 'portfolio'" :ready="bootstrapped" @content-ready="introContentReady = true" />
 
   <div
-    v-if="!bootstrapped"
+    v-if="!bootstrapped || (!introContentReady && route.name !== 'portfolio')"
     class="min-h-[100dvh]"
     style="background: var(--bg)"
     aria-hidden="true"

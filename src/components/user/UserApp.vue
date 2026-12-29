@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted, provide, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, provide, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { motion, AnimatePresence } from 'motion-v'
 import { getMember, attachMemberEquipment, detachMemberEquipment } from '../../api'
@@ -29,8 +29,29 @@ function readJson(key, fallback) {
 
 const route = useRoute()
 const router = useRouter()
+const isHomePreview = computed(() => route.name === "home" || route.name === "home-3d-preview")
+const previewHeaderDocked = ref(false)
+const previewUtilities = ref(null)
+let utilityAnimation
+function updatePreviewHeader() {
+  if (!isHomePreview.value) return
+  const next = innerWidth < 768 || (previewHeaderDocked.value ? window.scrollY > 12 : window.scrollY > 30)
+  if (next === previewHeaderDocked.value) return
+  const before = previewUtilities.value?.getBoundingClientRect()
+  utilityAnimation?.cancel()
+  previewHeaderDocked.value = next
+  nextTick(() => {
+    const el = previewUtilities.value
+    if (!el || !before || matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    const after = el.getBoundingClientRect()
+    if (!after.width || !after.height) return
+    const x = Math.max(-160, Math.min(160, before.left - after.left))
+    const y = Math.max(-56, Math.min(56, before.top - after.top))
+    utilityAnimation = el.animate([{transform: "translate3d("+x+"px,"+y+"px,0)", opacity: 0.55},{transform:"translate3d(0,0,0)",opacity:1}], {duration:340,easing:"cubic-bezier(.2,.75,.2,1)"})
+  })
+}
 const { user: authUser, isAuthenticated, logout } = useAuth()
-const { t } = useLocale()
+const { t, locale } = useLocale()
 const realtime = useSocialRealtime()
 useDialogFocus()
 const socialCounts = ref({ messages: 0, notifications: 0 })
@@ -247,6 +268,12 @@ watch(
   },
 )
 
+watch(isHomePreview, (enabled) => {
+  utilityAnimation?.cancel()
+  if (!enabled) previewHeaderDocked.value = false
+  else nextTick(updatePreviewHeader)
+})
+
 watch(isAuthenticated, () => {
   loadMember()
 })
@@ -254,12 +281,18 @@ watch(isAuthenticated, () => {
 onMounted(() => {
   window.addEventListener('click', onWindowClick)
   window.addEventListener('keydown', onEscape)
+  updatePreviewHeader()
+  window.addEventListener('scroll', updatePreviewHeader, { passive: true })
+  window.addEventListener('resize', updatePreviewHeader, { passive: true })
   loadMember()
 })
 
 onUnmounted(() => {
   window.removeEventListener('click', onWindowClick)
   window.removeEventListener('keydown', onEscape)
+  window.removeEventListener('scroll', updatePreviewHeader)
+  window.removeEventListener('resize', updatePreviewHeader)
+  utilityAnimation?.cancel()
   document.body.classList.remove('is-locked')
 })
 </script>
@@ -279,13 +312,14 @@ onUnmounted(() => {
           {{ t('nav.login') }}
         </RouterLink>
         <RouterLink v-else :to="{ name: 'profile' }">{{ t('nav.account') }}</RouterLink>
-        <LocaleToggle />
-        <ThemeToggle />
+        <LocaleToggle v-if="!isHomePreview" />
+        <ThemeToggle v-if="!isHomePreview" />
+        <div v-if="isHomePreview" v-show="!previewHeaderDocked" id="jb-preview-utilities-top" class="shrink-0" />
       </div>
     </div>
 
     <header v-if="route.name !== 'portfolio'" class="top-nav">
-      <div class="shell flex items-center gap-2 md:gap-5 h-[60px] md:h-[64px]">
+      <div class="shell jb-header-row flex items-center gap-2 md:gap-5 h-[60px] md:h-[64px]">
         <button
           type="button"
           class="icon-btn shrink-0 md:hidden border-0 bg-transparent"
@@ -307,7 +341,7 @@ onUnmounted(() => {
 
         <nav class="hidden md:flex min-w-0 overflow-x-auto items-center gap-4 xl:gap-8 ml-4 xl:ml-8" :aria-label="t('nav.mainNav')">
           <RouterLink
-            v-for="item in navItems.filter((n) => n.name !== 'home')"
+            v-for="item in navItems.filter((n) => n.name !== 'home' && n.name !== 'notifications')"
             :key="item.name"
             :to="{ name: item.name }"
             class="nav-link"
@@ -324,6 +358,13 @@ onUnmounted(() => {
         </nav>
 
         <div class="flex-1" />
+        <div v-if="isHomePreview" v-show="previewHeaderDocked" id="jb-preview-utilities-bottom" class="shrink-0" />
+        <Teleport v-if="isHomePreview" defer :to="previewHeaderDocked ? '#jb-preview-utilities-bottom' : '#jb-preview-utilities-top'">
+          <div ref="previewUtilities" class="jb-preview-utilities" :class="{ 'is-docked': previewHeaderDocked }">
+            <LocaleToggle :compact="previewHeaderDocked" />
+            <ThemeToggle :class="previewHeaderDocked ? 'border-0 bg-transparent' : ''" />
+          </div>
+        </Teleport>
 
         <RouterLink
           :to="{ name: 'favorites' }"
@@ -349,6 +390,35 @@ onUnmounted(() => {
           >
             {{ cartCount }}
           </motion.span>
+        </RouterLink>
+
+        <RouterLink
+          v-if="!isAuthenticated"
+          :to="{ name: 'login', query: { redirect: route.fullPath } }"
+          class="icon-btn jb-header-login shrink-0 border-0 bg-transparent"
+          :aria-label="t('nav.login')"
+          :title="t('nav.login')"
+        >
+          <Icon name="user" :size="20" />
+        </RouterLink>
+        <RouterLink
+          v-else
+          :to="{ name: 'profile' }"
+          class="icon-btn jb-header-mobile-account shrink-0 border-0 bg-transparent md:hidden"
+          :aria-label="t('nav.account')"
+          :title="t('nav.account')"
+        >
+          <img v-if="user?.avatar" :src="user.avatar" :alt="user.name" class="w-7 h-7 rounded-full object-cover" />
+          <Icon v-else name="user" :size="20" />
+        </RouterLink>
+
+        <RouterLink v-if="isAuthenticated" :to="{ name: 'notifications' }"
+          class="icon-btn shrink-0 border-0 bg-transparent hidden md:inline-flex"
+          :aria-label="(locale === 'en' ? 'Notifications' : 'Thông báo') + (badgeCount('notifications') ? ', ' + badgeCount('notifications') : '')"
+          :title="locale === 'en' ? 'Notifications' : 'Thông báo'"
+        >
+          <Icon name="bell" :size="20" />
+          <span v-if="badgeCount('notifications')>0" class="count-badge">{{ badgeCount('notifications') }}</span>
         </RouterLink>
 
         <div v-if="isAuthenticated" class="relative hidden md:block" data-account-menu>
@@ -439,6 +509,7 @@ onUnmounted(() => {
             </motion.div>
           </AnimatePresence>
         </div>
+
       </div>
     </header>
 
@@ -627,3 +698,25 @@ onUnmounted(() => {
     </nav>
   </div>
 </template>
+<style scoped>
+.jb-preview-utilities{display:inline-flex;align-items:center;gap:10px;white-space:nowrap;will-change:transform}
+.jb-preview-utilities.is-docked{gap:20px;align-items:center}
+.jb-preview-utilities :deep(button),.jb-preview-utilities :deep(button *){cursor:pointer}
+.jb-preview-utilities.is-docked :deep(.icon-btn){border:0;background:transparent;flex-shrink:0;width:42px;height:42px;min-width:42px;display:inline-flex;align-items:center;justify-content:center}
+.jb-preview-utilities.is-docked :deep(.theme-toggle svg){width:20px;height:20px}
+@media(max-width:767px){.jb-preview-utilities{gap:3px}.jb-preview-utilities.is-docked{gap:8px}.jb-preview-utilities.is-docked :deep(.icon-btn){width:34px;height:42px;min-width:34px}.jb-preview-utilities :deep(.locale-toggle){height:30px}.jb-preview-utilities :deep(.locale-toggle__btn){min-width:25px;height:24px;padding:0 5px;font-size:10px}.jb-preview-utilities :deep(.theme-toggle){width:30px;height:30px;min-width:30px}}
+.jb-header-login,.jb-header-mobile-account{cursor:pointer}
+@media(max-width:767px){
+  .jb-header-row{gap:4px;padding-inline:10px}
+  .jb-header-row :deep(.icon-btn){width:36px;min-width:36px;height:42px;flex-shrink:0}
+  .jb-header-row .jb-preview-utilities.is-docked{gap:4px}
+  .jb-header-row .jb-preview-utilities.is-docked :deep(.icon-btn){width:34px;min-width:34px;height:42px}
+  .jb-header-row :deep(.font-heading){font-size:19px;white-space:nowrap}
+}
+@media(max-width:359px){
+  .jb-header-row{gap:3px;padding-inline:8px}
+  .jb-header-row :deep(.icon-btn),.jb-header-row .jb-preview-utilities.is-docked :deep(.icon-btn){width:29px;min-width:29px;height:42px}
+  .jb-header-row :deep(.font-heading){font-size:16px}
+  .jb-header-row .jb-preview-utilities.is-docked{gap:3px}
+}
+</style>

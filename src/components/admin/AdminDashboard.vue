@@ -1,164 +1,129 @@
 <script setup>
-import { ref, onMounted } from 'vue'
-import { motion } from 'motion-v'
+import { computed, onMounted, ref } from 'vue'
 import { getStats } from '../../api'
-import AnimatedNumber from '../common/AnimatedNumber.vue'
-import StatusPill from '../common/StatusPill.vue'
-import Stars from '../common/Stars.vue'
 import Icon from '../common/Icon.vue'
-import { formatCurrency, productCoverUrl, levelColors } from '../../utils/labels'
+import StatusPill from '../common/StatusPill.vue'
+import { productCoverUrl, levelColors } from '../../utils/labels'
+import { useLocale } from '../../composables/useLocale'
 
-const stats = ref(null)
-const loading = ref(true)
-
-const statCards = [
-  { key: 'totalRevenue', label: 'Tổng doanh thu', icon: 'bolt', format: 'currency' },
-  { key: 'activeMembers', label: 'Thành viên hoạt động', icon: 'user', format: 'number' },
-  { key: 'openCourts', label: 'Sân đang mở', icon: 'court', format: 'number' },
-  { key: 'totalMatches', label: 'Tổng trận đấu', icon: 'shuttlecock', format: 'number' },
-]
-
-onMounted(async () => {
-  try {
-    stats.value = await getStats()
-  } finally {
-    loading.value = false
-  }
-})
-
-function statusBarWidth(status) {
-  if (status === 'open') return '75%'
-  if (status === 'busy') return '95%'
-  return '0%'
+const { locale } = useLocale()
+const tr = (vi, en) => locale.value === 'en' ? en : vi
+const stats = ref(null), loading = ref(true), error = ref(false), updated = ref(null)
+const range = ref(30), chartMode = ref('revenue'), selected = ref(null)
+const analytics = computed(() => stats.value?.analytics ?? null)
+const number = value => value == null ? '—' : new Intl.NumberFormat(locale.value === 'en' ? 'en-US' : 'vi-VN').format(Number(value))
+const money = value => value == null ? '—' : new Intl.NumberFormat(locale.value === 'en' ? 'en-US' : 'vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(Number(value))
+const compact = value => new Intl.NumberFormat(locale.value === 'en' ? 'en-US' : 'vi-VN', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
+const timeLabel = computed(() => updated.value ? new Intl.DateTimeFormat(locale.value === 'en' ? 'en-US' : 'vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }).format(updated.value) : '—')
+const icons = { revenue: 'bolt', orders: 'bag', bookings: 'court', members: 'user', courts: 'court', catalog: 'bag' }
+const categories = { racket: ['Vợt','Rackets'], shoes:['Giày','Shoes'], shirt:['Áo','Shirts'], shorts:['Quần','Shorts'], shuttlecock:['Cầu lông','Shuttles'], bag:['Túi','Bags'], grip:['Grip','Grips'], string:['Dây','Strings'], other:['Khác','Other'] }
+const statuses = { open:['Đang mở','Open'], busy:['Đang bận','Busy'], closed:['Đã đóng','Closed'], active:['Hoạt động','Active'], inactive:['Không hoạt động','Inactive'], pending:['Chờ xử lý','Pending'], confirmed:['Xác nhận','Confirmed'], cancelled:['Đã hủy','Cancelled'], paid:['Đã thanh toán','Paid'], shipped:['Đã giao','Shipped'], banned:['Bị khóa','Banned'] }
+const colorMap = { open:'#35b78c', busy:'#558ce8', closed:'#ed9c51', active:'#35b78c', inactive:'#a3aab7', pending:'#ed9c51', confirmed:'#35b78c', cancelled:'#d96b75', paid:'#35b78c', shipped:'#558ce8', banned:'#d96b75' }
+const statusText = k => statuses[k] ? tr(...statuses[k]) : (k || tr('Khác','Other'))
+const categoryText = k => categories[k] ? tr(...categories[k]) : (k || tr('Khác','Other'))
+function imageFallback(e){ const el=e.currentTarget; el.style.visibility='hidden' }
+async function load() {
+  if (loading.value && stats.value) return
+  loading.value=true; error.value=false
+  try { stats.value=await getStats(); updated.value=new Date() } catch { error.value=true }
+  finally { loading.value=false }
 }
+onMounted(load)
+const cards = computed(() => {
+  const s=stats.value||{},a=analytics.value||{}
+  return [
+    {key:'revenue',label:tr('Tổng giá trị hệ thống','System total value'),value:money(s.totalRevenue),sub:tr('Chi phí thành viên + đơn hàng + đặt sân','Member spend + orders + bookings'),color:'#35b78c'},
+    {key:'orders',label:tr('Đơn hàng','Orders'),value:number(a.orderCount),sub:tr('Giá trị đã thanh toán / giao','Paid / shipped value')+' · '+money(a.revenueBreakdown?.orderRevenue),color:'#558ce8'},
+    {key:'bookings',label:tr('Lượt đặt sân','Bookings'),value:number(a.bookingCount),sub:tr('Đã xác nhận','Confirmed')+' · '+money(a.revenueBreakdown?.bookingRevenue),color:'#a78bfa'},
+    {key:'members',label:tr('Thành viên hoạt động','Active members'),value:number(s.activeMembers),sub:tr('Tổng thành viên','Total members')+' · '+number(s.memberCount),color:'#35b78c'},
+    {key:'courts',label:tr('Cơ sở sân khả dụng','Available venues'),value:number(s.openCourts),sub:tr('Tổng cơ sở sân','Total venues')+' · '+number(s.courtCount),color:'#ed9c51'},
+    {key:'catalog',label:tr('Sản phẩm','Products'),value:number(s.productCount),sub:tr('Tồn kho ≤ 5','Stock ≤ 5')+' · '+number(a.lowStockCount),color:'#558ce8'},
+  ]
+})
+const series = computed(() => {
+  const rows=(analytics.value?.daily||[]).slice(-range.value)
+  if(range.value!==90)return rows.map(r=>({...r,label:r.date.slice(5).split('-').reverse().join('/')}))
+  const groups=[];for(let i=0;i<rows.length;i+=7){const chunk=rows.slice(i,i+7),first=chunk[0],last=chunk[chunk.length-1];const row={date:first.date,label:first.date.slice(5).split('-').reverse().join('/'),end:last.date};for(const k of ['orders','bookings','members','orderValue','bookingValue'])row[k]=chunk.reduce((acc,x)=>acc+Number(x[k]||0),0);groups.push(row)}return groups
+})
+const chartKeys=computed(()=>chartMode.value==='revenue'?[{key:'orderValue',name:tr('Đơn hàng','Orders'),color:'#558ce8'},{key:'bookingValue',name:tr('Đặt sân','Bookings'),color:'#35b78c'}]:[{key:'orders',name:tr('Đơn hàng','Orders'),color:'#558ce8'},{key:'bookings',name:tr('Đặt sân','Bookings'),color:'#35b78c'},{key:'members',name:tr('Thành viên mới','New members'),color:'#a78bfa'}])
+function niceMax(value){if(value<=0)return 1;const unit=Math.pow(10,Math.floor(Math.log10(value)));return Math.ceil(value/unit)*unit}
+const chartMax=computed(()=>niceMax(Math.max(0,...series.value.map(r=>chartKeys.value.reduce((sum,k)=>sum+Number(r[k.key]||0),0)))))
+const chartTotal=computed(()=>series.value.reduce((sum,r)=>sum+chartKeys.value.reduce((t,k)=>t+Number(r[k.key]||0),0),0))
+const plot={x:57,y:12,w:668,h:196}
+const barWidth=computed(()=>Math.min(38,plot.w/Math.max(1,series.value.length)*.67))
+function barX(i){return plot.x+(i+.5)*plot.w/Math.max(1,series.value.length)-barWidth.value/2}
+function bars(row){let running=0;return chartKeys.value.map(k=>{const value=Number(row[k.key]||0),height=value/chartMax.value*plot.h;running+=height;return {...k,value,height,y:plot.y+plot.h-running}})}
+function tickLabel(v){return chartMode.value==='revenue'?(v===0?'0':compact(v)):number(v)}
+const picked=computed(()=>selected.value==null?null:series.value[selected.value]||null)
+function setRange(next){range.value=next;selected.value=null}
+function setMode(next){chartMode.value=next;selected.value=null}
+const courtCounts=computed(()=>analytics.value?.courtStatusCounts||[])
+const courtTotal=computed(()=>courtCounts.value.reduce((sum,r)=>sum+r.count,0))
+const donut=computed(()=>{if(!courtTotal.value)return 'conic-gradient(var(--line) 0% 100%)';let start=0;return 'conic-gradient('+courtCounts.value.map(r=>{const end=start+r.count/courtTotal.value*100;const color=colorMap[r.key]||'#a3aab7',s=color+' '+start+'% '+end+'%';start=end;return s}).join(',')+')'})
+const productCats=computed(()=>[...(analytics.value?.productCategories||[])].sort((a,b)=>b.count-a.count))
+const highestCategory=computed(()=>Math.max(1,...productCats.value.map(c=>c.count)))
+const memberStatuses=computed(()=>analytics.value?.memberStatusCounts||[])
+const orderStatuses=computed(()=>analytics.value?.orderStatusCounts||[])
+const bookingStatuses=computed(()=>analytics.value?.bookingStatusCounts||[])
+const revenueBreakdown=computed(()=>[
+  {label:tr('Chi phí thành viên','Member spend'),value:analytics.value?.revenueBreakdown?.memberSpend,color:'#a78bfa'},
+  {label:tr('Đơn đã thanh toán / giao','Paid / shipped orders'),value:analytics.value?.revenueBreakdown?.orderRevenue,color:'#558ce8'},
+  {label:tr('Đặt sân đã xác nhận','Confirmed bookings'),value:analytics.value?.revenueBreakdown?.bookingRevenue,color:'#35b78c'},
+])
+const pct=(part,total)=>total?Math.round(part/total*100):0
 </script>
 
 <template>
-  <div class="admin-page">
-    <header class="admin-page__head">
-      <p class="eyebrow">Quản trị</p>
-      <h1 class="page-title mt-2">Tổng quan</h1>
-      <p class="lede mt-3">Theo dõi doanh thu, sân và thành viên đang hoạt động.</p>
+  <div class="admin-page analytics-dashboard">
+    <header class="dash-head">
+      <div><div class="dash-kicker"><span></span> JBAM / {{tr('QUẢN TRỊ','ADMIN')}}</div><h1>{{tr('Tổng quan','Overview')}}</h1><p>{{tr('Toàn cảnh hoạt động sân, cửa hàng và cộng đồng.','A live overview of courts, shop and community.')}}</p></div>
+      <div class="head-controls"><span class="updated"><Icon name="clock" :size="15"/>{{tr('Cập nhật','Updated')}} {{timeLabel}}</span><button class="refresh" @click="load" :disabled="loading"><span :class="{spin:loading}">↻</span>{{tr('Làm mới','Refresh')}}</button></div>
     </header>
-
-    <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
-      <div v-for="i in 4" :key="i" class="surface h-32 shimmer" />
-    </div>
-
-    <div v-else-if="stats" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
-      <motion.div
-        v-for="(card, i) in statCards"
-        :key="card.key"
-        class="surface admin-stat p-5 sm:p-6"
-        :initial="{ opacity: 0, y: 14 }"
-        :animate="{ opacity: 1, y: 0 }"
-        :transition="{ delay: i * 0.06, duration: 0.35 }"
-      >
-        <div class="flex items-start justify-between mb-5">
-          <div class="admin-stat__icon">
-            <Icon :name="card.icon" :size="18" />
+    <div v-if="error" class="dash-error" role="alert">{{tr('Không tải được thống kê. Vui lòng thử lại.','Could not load statistics. Please try again.')}} <button @click="load">{{tr('Thử lại','Retry')}}</button></div>
+    <div v-if="loading && !stats" class="metrics"><div v-for="i in 6" :key="i" class="panel metric shimmer" style="min-height:132px"/></div>
+    <template v-else-if="stats">
+      <div class="metrics">
+        <article v-for="card in cards" :key="card.key" class="panel metric"><div class="metric-top"><span>{{card.label}}</span><span class="metric-icon" :style="{color:card.color,background:card.color+'18'}"><Icon :name="icons[card.key]" :size="19"/></span></div><strong class="metric-value">{{card.value}}</strong><div class="metric-foot">{{card.sub}}</div></article>
+      </div>
+      <div v-if="!analytics" class="dash-error">{{tr('API chưa cung cấp dữ liệu biểu đồ.','The API has not provided chart data yet.')}}</div>
+      <div class="dash-grid">
+        <section class="panel chart-panel span-8">
+          <div class="panel-head"><div><h2>{{chartMode==='revenue'?tr('Giá trị giao dịch','Transaction value'):tr('Hoạt động theo thời gian','Activity over time')}}</h2><p>{{tr('Theo ngày tạo đơn / đặt sân, múi giờ UTC','By order / booking creation date, UTC')}}</p></div><div class="segmented"><button v-for="r in [7,30,90]" :key="r" :class="{selected:range===r}" :aria-pressed="range===r" @click="setRange(r)">{{r}}{{tr('N','D')}}</button></div></div>
+          <div class="chart-summary"><div><small>{{tr('Tổng trong kỳ','Period total')}}</small><strong>{{analytics?(chartMode==='revenue'?money(chartTotal):number(chartTotal)):'—'}}</strong></div><div class="segmented mode-switch"><button :class="{selected:chartMode==='revenue'}" @click="setMode('revenue')">{{tr('Doanh thu','Value')}}</button><button :class="{selected:chartMode==='activity'}" @click="setMode('activity')">{{tr('Hoạt động','Activity')}}</button></div></div>
+          <div class="chart-box">
+            <svg viewBox="0 0 740 248" role="img" :aria-label="tr('Biểu đồ số liệu trong kỳ','Period statistics chart')" preserveAspectRatio="xMidYMid meet">
+              <g v-for="i in 5" :key="i"><line :x1="plot.x" :x2="plot.x+plot.w" :y1="plot.y+plot.h*(i-1)/4" :y2="plot.y+plot.h*(i-1)/4" class="gridline"/><text :x="plot.x-10" :y="plot.y+plot.h*(i-1)/4+4" text-anchor="end" class="axis-label">{{tickLabel(chartMax*(5-i)/4)}}</text></g>
+              <g v-for="(row,i) in series" :key="row.date"><rect v-for="bar in bars(row)" :key="bar.key" :x="barX(i)" :y="bar.y" :height="bar.height" :width="barWidth" :fill="bar.color" rx="2"/><rect :x="plot.x+i*plot.w/Math.max(1,series.length)" :y="plot.y" :width="plot.w/Math.max(1,series.length)" :height="plot.h" :fill="selected===i?'var(--accent-soft)':'transparent'" class="chart-target" tabindex="0" @mouseenter="selected=i" @focus="selected=i" @click="selected=i" @mouseleave="selected=null"><title>{{row.date}} · {{chartKeys.map(k=>k.name+': '+(chartMode==='revenue'?money(row[k.key]):number(row[k.key]))).join(' · ')}}</title></rect><text v-if="i===0||i===series.length-1||i%Math.max(1,Math.floor(series.length/6))===0" class="axis-label" :x="barX(i)+barWidth/2" :y="plot.y+plot.h+24" text-anchor="middle">{{row.label}}</text></g>
+            </svg>
+            <div v-if="analytics && chartTotal===0" class="chart-empty"><span class="empty-icon"><Icon name="chart" :size="24"/></span><strong>{{tr('Chưa có phát sinh trong kỳ','No activity in this period')}}</strong><small>{{tr('Biểu đồ sẽ cập nhật khi có dữ liệu mới.','The chart updates when new data arrives.')}}</small></div>
           </div>
-          <span class="mono text-[11px]" style="color: var(--text-3)">Live</span>
-        </div>
-        <div class="font-heading text-[26px] font-bold tracking-tight mono leading-none">
-          <AnimatedNumber
-            v-if="card.format === 'currency'"
-            :value="stats[card.key]"
-            suffix=" ₫"
-          />
-          <AnimatedNumber v-else :value="stats[card.key]" />
-        </div>
-        <div class="text-[13px] mt-2" style="color: var(--text-2)">{{ card.label }}</div>
-      </motion.div>
-    </div>
-
-    <div v-if="stats" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-      <motion.section
-        class="surface p-5 sm:p-6"
-        :initial="{ opacity: 0, y: 14 }"
-        :animate="{ opacity: 1, y: 0 }"
-        :transition="{ delay: 0.28 }"
-      >
-        <h2 class="font-heading font-bold text-[18px]">Thành viên hoạt động</h2>
-        <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <div
-            v-for="member in stats.activeMembersList"
-            :key="member.id"
-            class="admin-row flex items-center gap-3 rounded-xl px-3 py-2.5"
-          >
-            <img
-              :src="member.avatar"
-              :alt="member.name"
-              class="w-10 h-10 rounded-full object-cover shrink-0"
-              style="border: 2px solid var(--line)"
-            />
-            <div class="flex-1 min-w-0">
-              <div class="text-[13px] font-semibold truncate">{{ member.name }}</div>
-              <div
-                class="text-[11px] mono mt-0.5"
-                :style="{ color: levelColors[member.level] || 'var(--text-3)' }"
-              >
-                {{ Number(member.points || 0).toLocaleString('vi-VN') }} điểm
-              </div>
-            </div>
-            <StatusPill :status="member.status" />
+          <div class="chart-legend"><span v-for="k in chartKeys" :key="k.key"><i :style="{background:k.color}"/>{{k.name}}</span></div>
+          <div class="chart-detail" :class="{'chart-detail--idle': !picked}" aria-live="polite">
+            <template v-if="picked"><strong>{{picked.date}}{{picked.end&&picked.end!==picked.date?' – '+picked.end:''}}</strong><span v-for="k in chartKeys" :key="k.key">{{k.name}}: {{chartMode==='revenue'?money(picked[k.key]):number(picked[k.key])}}</span></template>
+            <span v-else class="chart-hint">{{tr('Di chuột hoặc chọn một cột để xem chi tiết.','Hover or select a bar for details.')}}</span>
           </div>
-        </div>
-      </motion.section>
-
-      <motion.section
-        class="surface p-5 sm:p-6"
-        :initial="{ opacity: 0, y: 14 }"
-        :animate="{ opacity: 1, y: 0 }"
-        :transition="{ delay: 0.34 }"
-      >
-        <h2 class="font-heading font-bold text-[18px]">Trạng thái sân</h2>
-        <div class="mt-5 space-y-4">
-          <div v-for="court in stats.courtStatuses" :key="court.id">
-            <div class="flex items-center justify-between gap-3 mb-2">
-              <span class="text-[14px] font-medium truncate">{{ court.name }}</span>
-              <StatusPill :status="court.status" />
-            </div>
-            <div class="h-1.5 rounded-full overflow-hidden" style="background: var(--bg-2)">
-              <motion.div
-                class="h-full rounded-full"
-                style="background: var(--text)"
-                :initial="{ width: 0 }"
-                :animate="{ width: statusBarWidth(court.status) }"
-                :transition="{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }"
-              />
-            </div>
-          </div>
-        </div>
-      </motion.section>
-
-      <motion.section
-        class="surface p-5 sm:p-6 lg:col-span-2"
-        :initial="{ opacity: 0, y: 14 }"
-        :animate="{ opacity: 1, y: 0 }"
-        :transition="{ delay: 0.4 }"
-      >
-        <h2 class="font-heading font-bold text-[18px]">Sản phẩm nổi bật</h2>
-        <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <article
-            v-for="product in stats.featuredProducts"
-            :key="product.id"
-            class="admin-product overflow-hidden rounded-2xl"
-            style="border: 1px solid var(--line); background: var(--bg-2)"
-          >
-            <img
-              :src="productCoverUrl(product)"
-              :alt="product.name"
-              class="w-full h-64 object-cover"
-            />
-            <div class="p-3.5">
-              <div class="text-[14px] font-semibold truncate">{{ product.name }}</div>
-              <div class="mono text-[14px] font-medium mt-1">{{ formatCurrency(product.price) }}</div>
-              <Stars :rating="product.rating" class="mt-2" />
-            </div>
-          </article>
-        </div>
-      </motion.section>
-    </div>
+        </section>
+        <section class="panel span-4"><div class="panel-head"><div><h2>{{tr('Trạng thái sân','Court status')}}</h2><p>{{tr('Phân bổ trên toàn hệ thống','All venues')}}</p></div><RouterLink class="panel-link" :to="{name:'admin-courts'}"><Icon name="arrowRight" :size="18"/></RouterLink></div><div class="donut-wrap"><div class="donut" :style="{background:donut}"><div class="donut-center"><strong>{{number(courtTotal)}}</strong><small>{{tr('Cơ sở sân','Venues')}}</small></div></div><div class="donut-legend"><div v-for="row in courtCounts" :key="row.key"><span><i :style="{background:colorMap[row.key]||'#a3aab7'}"/>{{statusText(row.key)}}</span><strong>{{number(row.count)}} <small>{{pct(row.count,courtTotal)}}%</small></strong></div><div v-if="!courtCounts.length">{{tr('Chưa có dữ liệu','No data yet')}}</div></div></div><div class="panel-divider"></div><div class="court-list"><div v-for="court in stats.courtStatuses.slice(0,4)" :key="court.id"><span class="truncate">{{court.name}}</span><StatusPill :status="court.status"/></div></div></section>
+        <section class="panel span-7"><div class="panel-head"><div><h2>{{tr('Phân bổ danh mục hàng hóa','Catalog distribution')}}</h2><p>{{tr('Số lượng sản phẩm theo danh mục','Products by category')}}</p></div><RouterLink class="panel-link" :to="{name:'admin-products'}">{{tr('Xem kho','Catalog')}} <Icon name="arrowRight" :size="16"/></RouterLink></div><div class="category-chart"><div v-for="(c,i) in productCats" :key="c.key" class="category-row"><div class="category-title">{{categoryText(c.key)}}</div><div class="category-track"><div :style="{width:(c.count/highestCategory*100)+'%',background:i===0?'#35b78c':'#558ce8'}"/></div><strong>{{number(c.count)}}</strong></div><p v-if="!productCats.length" class="empty-text">{{tr('Chưa có sản phẩm','No products')}}</p></div><div class="micro-summary"><div><span>{{tr('Tồn kho thấp (≤ 5)','Low stock (≤ 5)')}}</span><b>{{number(analytics?.lowStockCount)}}</b></div><div><span>{{tr('Sản phẩm nổi bật','Featured products')}}</span><b>{{number(analytics?.featuredCount)}}</b></div></div></section>
+        <section class="panel span-5"><div class="panel-head"><div><h2>{{tr('Cấu thành giá trị','Value breakdown')}}</h2><p>{{tr('Theo cách tính hiện tại của hệ thống','Existing system calculation')}}</p></div></div><div class="revenue-total"><small>{{tr('Tổng giá trị','Total value')}}</small><strong>{{money(stats.totalRevenue)}}</strong></div><div class="stacked" role="img" :aria-label="tr('Phân bổ giá trị','Value distribution')"><span v-for="r in revenueBreakdown" :key="r.label" :style="{flex:Number(r.value||0),background:r.color,display:Number(r.value||0)>0?'block':'none'}"/></div><div class="value-list"><div v-for="r in revenueBreakdown" :key="r.label"><span><i :style="{background:r.color}"/>{{r.label}}</span><b>{{money(r.value)}}</b></div></div><p class="note">{{tr('Chi phí thành viên là số tích lũy; không đồng nghĩa với doanh thu bán hàng đã đối soát.','Member spend is a cumulative metric; it is not reconciled sales revenue.')}}</p></section>
+        <section class="panel span-4"><div class="panel-head"><div><h2>{{tr('Đơn hàng','Orders')}}</h2><p>{{tr('Tất cả trạng thái','All statuses')}}</p></div><span class="panel-stat">{{number(analytics?.orderCount)}}</span></div><div class="status-list"><div v-for="r in orderStatuses" :key="r.key"><div><span><i :style="{background:colorMap[r.key]||'#a3aab7'}"/>{{statusText(r.key)}}</span><b>{{number(r.count)}}</b></div><div class="mini-track"><span :style="{width:pct(r.count,analytics?.orderCount)+'%',background:colorMap[r.key]||'#a3aab7'}"/></div></div><p v-if="!orderStatuses.length" class="empty-text">{{tr('Chưa có đơn hàng','No orders yet')}}</p></div></section>
+        <section class="panel span-4"><div class="panel-head"><div><h2>{{tr('Đặt sân','Bookings')}}</h2><p>{{tr('Tất cả trạng thái','All statuses')}}</p></div><span class="panel-stat">{{number(analytics?.bookingCount)}}</span></div><div class="status-list"><div v-for="r in bookingStatuses" :key="r.key"><div><span><i :style="{background:colorMap[r.key]||'#a3aab7'}"/>{{statusText(r.key)}}</span><b>{{number(r.count)}}</b></div><div class="mini-track"><span :style="{width:pct(r.count,analytics?.bookingCount)+'%',background:colorMap[r.key]||'#a3aab7'}"/></div></div><p v-if="!bookingStatuses.length" class="empty-text">{{tr('Chưa có lượt đặt sân','No bookings yet')}}</p></div></section>
+        <section class="panel span-4"><div class="panel-head"><div><h2>{{tr('Cộng đồng & nội dung','Community & content')}}</h2><p>{{tr('Chỉ số tích lũy','All-time metrics')}}</p></div></div><div class="community-metrics"><div><Icon name="shuttlecock" :size="20"/><span>{{tr('Trận đấu','Matches')}}</span><strong>{{number(stats.totalMatches)}}</strong></div><div><Icon name="news" :size="20"/><span>{{tr('Bài viết','Articles')}}</span><strong>{{number(analytics?.newsCount)}}</strong></div><div><Icon name="chart" :size="20"/><span>{{tr('Lượt đọc','Reads')}}</span><strong>{{number(analytics?.newsViews)}}</strong></div></div></section>
+        <section class="panel span-5"><div class="panel-head"><div><h2>{{tr('Thành viên hoạt động','Active members')}}</h2><p>{{number(stats.activeMembers)}} / {{number(stats.memberCount)}} {{tr('thành viên','members')}}</p></div><RouterLink class="panel-link" :to="{name:'admin-members'}">{{tr('Xem tất cả','View all')}} <Icon name="arrowRight" :size="16"/></RouterLink></div><div class="member-meter"><span v-for="r in memberStatuses" :key="r.key" :style="{flex:r.count,background:colorMap[r.key]||'#a3aab7'}"/></div><div class="chart-legend member-legend"><span v-for="r in memberStatuses" :key="r.key"><i :style="{background:colorMap[r.key]||'#a3aab7'}"/>{{statusText(r.key)}} · {{number(r.count)}}</span></div><div class="member-list"><div v-for="m in stats.activeMembersList.slice(0,6)" :key="m.id" class="member-line"><div class="member-avatar"><img v-if="m.avatar" :src="m.avatar" :alt="m.name" loading="lazy" @error="imageFallback"><Icon v-else name="user" :size="19"/></div><div class="grow min-w-0"><b class="truncate block">{{m.name}}</b><small :style="{color:levelColors[m.level]||'var(--text-3)'}">{{number(m.points||0)}} {{tr('điểm','points')}}</small></div><StatusPill :status="m.status"/></div><p v-if="!stats.activeMembersList.length" class="empty-text">{{tr('Chưa có thành viên hoạt động','No active members')}}</p></div></section>
+        <section class="panel span-7"><div class="panel-head"><div><h2>{{tr('Sản phẩm nổi bật','Featured products')}}</h2><p>{{tr('Theo đánh dấu trong catalog','Marked in the catalog')}}</p></div><RouterLink class="panel-link" :to="{name:'admin-products'}">{{tr('Quản lý','Manage')}} <Icon name="arrowRight" :size="16"/></RouterLink></div><div class="product-table-wrap"><table class="product-table"><thead><tr><th>{{tr('Sản phẩm','Product')}}</th><th>{{tr('Giá','Price')}}</th><th>{{tr('Kho','Stock')}}</th><th>{{tr('Đã bán','Sold')}}</th></tr></thead><tbody><tr v-for="p in stats.featuredProducts.slice(0,6)" :key="p.id"><td><div class="product-name"><img v-if="productCoverUrl(p)" :src="productCoverUrl(p)" :alt="p.name" loading="lazy" @error="imageFallback"><span><b>{{p.name}}</b><small>{{p.brand}} · {{categoryText(p.category)}}</small></span></div></td><td>{{Number(p.price)>0?money(p.price):'—'}}</td><td>{{number(p.stock)}}</td><td>{{number(p.sold_count)}}</td></tr></tbody></table><div v-if="!stats.featuredProducts.length" class="empty-text">{{tr('Chưa đánh dấu sản phẩm nổi bật.','No products have been marked as featured.')}}</div></div></section>
+      </div>
+    </template>
   </div>
 </template>
+<style scoped>
+.analytics-dashboard{--chart-green:#35b78c;--chart-blue:#558ce8;max-width:1720px;margin:0 auto;padding-bottom:30px;color:var(--text);font-size:13px}.dash-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:24px}.dash-kicker{display:flex;align-items:center;gap:8px;letter-spacing:.13em;font-weight:750;font-size:10px;color:var(--text-3)}.dash-kicker span{width:7px;height:7px;border-radius:50%;background:#35b78c}.dash-head h1{font-size:clamp(28px,3vw,40px);font-weight:750;letter-spacing:-.045em;line-height:1.15;margin:9px 0 5px}.dash-head p,.panel-head p{margin:0;color:var(--text-2);font-size:13px}.head-controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.updated{display:flex;align-items:center;gap:6px;color:var(--text-3);white-space:nowrap}.refresh{display:flex;align-items:center;gap:8px;background:var(--text);color:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 13px;font-weight:650;cursor:pointer}.refresh span{font-size:19px;line-height:1}.refresh:disabled{opacity:.6;cursor:wait}.spin{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.panel{background:var(--bg-1,var(--bg));border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0;box-shadow:0 1px 2px #0000000a}.metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:16px}.metric{padding:15px 15px 14px;min-height:126px;display:flex;flex-direction:column;gap:9px}.metric-top{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--text-2);font-size:12px;line-height:1.25;font-weight:600}.metric-icon{width:33px;height:33px;flex-shrink:0;border-radius:9px;display:grid;place-items:center}.metric-value{font-size:clamp(19px,2.05vw,28px);font-weight:760;letter-spacing:-.055em;line-height:1.04;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.metric-foot{font-size:11px;line-height:1.3;color:var(--text-3);margin-top:auto;overflow-wrap:anywhere}.dash-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;align-items:stretch}.span-8{grid-column:span 8}.span-7{grid-column:span 7}.span-5{grid-column:span 5}.span-4{grid-column:span 4}.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:20px}.panel-head h2{font-size:16px;font-weight:740;line-height:1.2;letter-spacing:-.018em;margin:0 0 6px}.panel-head p{font-size:12px}.panel-link{flex-shrink:0;display:flex;align-items:center;gap:5px;font-weight:650;color:var(--text-2);font-size:11px;border-radius:7px;padding:5px 7px;background:var(--bg-2);text-decoration:none;cursor:pointer}.panel-link:hover{color:var(--text);background:var(--accent-soft)}.segmented{display:flex;align-items:center;gap:2px;padding:3px;border-radius:9px;border:1px solid var(--line);background:var(--bg-2);white-space:nowrap}.segmented button{font-weight:650;border:0;background:none;color:var(--text-2);cursor:pointer;padding:6px 10px;border-radius:6px;font-size:11px}.segmented button.selected{background:var(--bg-1,var(--bg));color:var(--text);box-shadow:0 1px 4px #00000015}.chart-summary{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:8px}.chart-summary small,.revenue-total small{display:block;color:var(--text-3);font-size:11px;margin-bottom:5px}.chart-summary strong,.revenue-total strong{font-size:29px;line-height:1;font-weight:760;letter-spacing:-.045em;font-variant-numeric:tabular-nums}.chart-box{position:relative;min-height:180px}.chart-box svg{width:100%;height:auto;display:block;overflow:visible}.gridline{stroke:var(--line);stroke-width:1;stroke-dasharray:3 4}.axis-label{font-size:10px;fill:var(--text-3);font-weight:500}.chart-target{cursor:crosshair;outline:none}.chart-target:focus{stroke:var(--text);stroke-width:1;stroke-dasharray:3 3}.chart-empty{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;pointer-events:none;text-align:center;color:var(--text-2);background:linear-gradient(90deg,transparent 8%,color-mix(in srgb,var(--bg-1,var(--bg)) 88%,transparent) 38%,color-mix(in srgb,var(--bg-1,var(--bg)) 88%,transparent) 62%,transparent 92%)}.empty-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:var(--bg-2);color:var(--text-3)}.chart-empty strong{font-size:12px;color:var(--text)}.chart-empty small{font-size:10px}.chart-legend{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--text-2);margin-top:9px}.chart-legend span,.donut-legend span,.value-list span,.status-list span{display:flex;gap:7px;align-items:center}.chart-legend i,.donut-legend i,.value-list i,.status-list i{width:8px;height:8px;border-radius:50%;flex-shrink:0}.chart-detail{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--text-2);padding:9px 12px;background:var(--bg-2);border-radius:8px;margin-top:12px}.chart-detail strong{color:var(--text)}.donut-wrap{display:flex;align-items:center;justify-content:center;gap:15px;flex-wrap:wrap;padding:0 2px 9px}.donut{width:clamp(112px,11vw,154px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;flex-shrink:0}.donut-center{width:72%;height:72%;border-radius:50%;background:var(--bg-1,var(--bg));display:flex;align-items:center;justify-content:center;flex-direction:column}.donut-center strong{font-size:32px;font-weight:750;letter-spacing:-.05em;line-height:1}.donut-center small{font-size:10px;color:var(--text-3);margin-top:4px}.donut-legend{display:flex;flex-direction:column;gap:12px;flex:1;min-width:122px}.donut-legend>div{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--text-2)}.donut-legend strong{white-space:nowrap;color:var(--text);font-weight:700}.donut-legend small{color:var(--text-3);font-size:10px}.panel-divider{height:1px;background:var(--line);margin:14px 0 6px}.court-list{display:flex;flex-direction:column;gap:12px;font-size:12px}.court-list>div{display:flex;align-items:center;justify-content:space-between;gap:9px}.category-chart{display:grid;gap:12px;margin-top:8px}.category-row{display:grid;grid-template-columns:72px minmax(80px,1fr) 57px;gap:12px;align-items:center;font-size:12px}.category-title{color:var(--text-2);font-weight:600}.category-track,.mini-track{height:9px;border-radius:50px;background:var(--bg-2);overflow:hidden}.category-track>div,.mini-track>span{height:100%;border-radius:50px;display:block;transition:width .2s}.category-row strong{text-align:right;font-variant-numeric:tabular-nums;font-weight:650}.micro-summary{display:grid;grid-template-columns:1fr 1fr;gap:13px;border-top:1px solid var(--line);padding-top:14px;margin-top:17px}.micro-summary>div{display:flex;align-items:center;gap:9px;justify-content:space-between;font-size:11px;color:var(--text-2)}.micro-summary b{font-size:15px;color:var(--text)}.revenue-total{margin:16px 0 20px}.stacked,.member-meter{display:flex;height:13px;gap:3px;overflow:hidden;border-radius:20px;background:var(--bg-2)}.stacked span,.member-meter span{height:100%;min-width:0;border-radius:3px}.value-list{display:flex;gap:15px;flex-direction:column;margin:20px 0}.value-list>div{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--text-2)}.value-list b{color:var(--text);white-space:nowrap;font-weight:650}.note{font-size:11px;line-height:1.5;color:var(--text-3);border-top:1px solid var(--line);padding-top:12px;margin:0}.panel-stat{font-size:23px;font-weight:750;letter-spacing:-.045em}.status-list{display:grid;gap:15px}.status-list>div>div:first-child{display:flex;align-items:center;justify-content:space-between;font-size:12px;margin-bottom:7px;color:var(--text-2)}.status-list b{color:var(--text);font-size:13px}.mini-track{height:7px}.empty-text{color:var(--text-3);font-size:12px;padding:16px 12px;text-align:center;background:var(--bg-2);border-radius:8px;margin:0;line-height:1.5}.community-metrics{display:grid;gap:13px}.community-metrics>div{display:flex;align-items:center;gap:11px;font-size:12px;color:var(--text-2)}.community-metrics strong{margin-left:auto;font-size:18px;line-height:1;color:var(--text);font-weight:720;letter-spacing:-.03em}.community-metrics svg{color:#558ce8}.member-meter{height:9px}.member-legend{justify-content:flex-start;margin:11px 0 15px;gap:11px}.member-list{display:grid;gap:0}.member-line{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:12px}.member-avatar{width:34px;height:34px;flex-shrink:0;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:var(--bg-2);color:var(--text-3)}.member-avatar img{width:100%;height:100%;object-fit:cover}.member-line small{font-size:11px;color:var(--text-3)}.product-table-wrap{overflow-x:auto}.product-table{border-collapse:collapse;width:100%;font-size:12px;text-align:left;white-space:nowrap}.product-table th{color:var(--text-3);font-weight:600;padding:9px 6px;border-bottom:1px solid var(--line)}.product-table td{border-bottom:1px solid var(--line);padding:10px 6px;vertical-align:middle;font-variant-numeric:tabular-nums}.product-table tr:last-child td{border-bottom:0}.product-name{display:flex;align-items:center;gap:9px;min-width:160px;max-width:240px}.product-name img{width:39px;height:39px;object-fit:contain;border-radius:7px;background:#fff;flex-shrink:0}.product-name span{display:block;min-width:0}.product-name b,.product-name small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.product-name small{color:var(--text-3);font-size:10px;margin-top:3px}.dash-error{padding:12px;border:1px solid #d96b7580;background:#d96b7515;border-radius:9px;margin:12px 0;color:var(--text)}.dash-error button{margin-left:10px;text-decoration:underline;cursor:pointer}.analytics-dashboard button:focus-visible,.analytics-dashboard a:focus-visible{outline:2px solid #558ce8;outline-offset:2px}
+@media(max-width:1500px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.metric{min-height:112px}.metric-value{font-size:26px}}
+@media(max-width:1100px){.span-8,.span-7,.span-5{grid-column:span 12}.span-4{grid-column:span 6}.panel{padding:16px}.donut-wrap{justify-content:flex-start}}
+@media(max-width:767px){.dash-head{align-items:flex-start;flex-direction:column;gap:13px;margin-bottom:16px}.dash-head h1{margin:7px 0 3px}.head-controls{width:100%;justify-content:space-between}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}.metric{padding:12px;gap:7px;min-height:108px}.metric-top{font-size:11px}.metric-value{font-size:22px}.metric-icon{width:29px;height:29px}.metric-foot{font-size:10px}.dash-grid{grid-template-columns:1fr;gap:12px}.span-8,.span-7,.span-5,.span-4{grid-column:1}.panel{padding:14px;border-radius:12px}.panel-head{margin-bottom:15px}.panel-head h2{font-size:15px}.panel-head p{font-size:11px}.chart-summary strong,.revenue-total strong{font-size:23px}.chart-summary{align-items:flex-start;gap:7px}.segmented button{padding:5px 7px;font-size:10px}.chart-box{min-height:135px}.chart-legend{font-size:10px;gap:10px}.donut-wrap{justify-content:center;gap:20px}.donut{width:130px}.category-row{grid-template-columns:58px minmax(50px,1fr) 46px;gap:8px;font-size:11px}.micro-summary{gap:8px}.micro-summary>div{align-items:flex-start;flex-direction:column;gap:4px}.product-name{max-width:170px;min-width:125px}.product-table td,.product-table th{font-size:11px;padding:9px 4px}.product-name img{width:32px;height:32px}.panel-link{font-size:10px}.product-table-wrap{overflow-x:auto}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}.mini-track span,.category-track>div{transition:none}}
+:global(.admin-main__inner--dashboard){max-width:1760px}
+.chart-detail{display:flex;align-items:center;align-content:center;box-sizing:border-box;height:46px;min-height:46px;max-height:46px;overflow:auto;line-height:1.3;gap:7px 12px}
+.chart-detail--idle{background:var(--bg-2);color:var(--text-3)}
+.chart-hint{font-size:11px}
+@media(max-width:767px){.chart-detail{height:72px;min-height:72px;max-height:72px;align-content:center;gap:5px 10px}.chart-detail strong{flex-basis:100%}}
+</style>

@@ -26,12 +26,12 @@ async function review(id, status) {
 onMounted(load)
 </script>
 <template>
-  <section class="p-6">
-    <h1 class="text-2xl font-bold mb-6">Báo cáo cộng đồng</h1>
+  <section class="admin-page reports-manager">
+    <h1 class="page-title mt-2 mb-8">Báo cáo cộng đồng</h1>
     <p v-if="error" class="text-red-400 mb-4">{{ error }}</p>
-    <article v-for="r in items" :key="r.id" class="surface p-5 mb-4">
+    <article v-for="r in items" :key="r.id" class="surface report-card mb-4">
       <header class="flex justify-between">
-        <h2 class="font-semibold">{{ r.subject_type }} #{{ r.subject_id }}</h2>
+        <h2 class="font-heading font-bold text-xl">{{ r.subject_type }} #{{ r.subject_id }}</h2>
         <span class="text-sm">{{ r.status }}</span>
       </header>
       <p class="mt-3 text-sm whitespace-pre-wrap">{{ r.reason }}</p>
@@ -39,16 +39,16 @@ onMounted(load)
         Người báo cáo #{{ r.user_id }} ·
         {{ new Date(r.created_at).toLocaleString('vi-VN') }}
       </p>
-      <div class="flex gap-4 mt-4 text-sm">
-        <button class="btn-text" @click="review(r.id, 'reviewed')">
+      <div class="report-actions flex gap-3 mt-5">
+        <button class="btn-ghost report-action" @click="review(r.id, 'reviewed')">
           Đã xem xét</button
-        ><button class="btn-text" @click="review(r.id, 'dismissed')">
+        ><button class="btn-ghost report-action" @click="review(r.id, 'dismissed')">
           Bỏ qua
         </button>
       </div>
     </article>
     <p v-if="!items.length" class="text-sm">Chưa có báo cáo.</p>
-    <div class="flex justify-between mt-5">
+    <div class="report-pagination flex justify-between mt-5">
       <button
         :disabled="page === 1"
         @click="
@@ -73,3 +73,6 @@ onMounted(load)
     </div>
   </section>
 </template>
+<style scoped>
+.report-card{padding:26px;border-radius:16px;min-height:170px}.report-card p{font-size:15px;line-height:1.6}.report-card header span{font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;color:var(--text-2)}.report-action,.report-pagination button{padding:11px 19px;font-weight:650;border-radius:10px;min-height:44px;cursor:pointer;border:1px solid var(--line)}.report-pagination button:disabled{opacity:.35;cursor:not-allowed}.reports-manager>p.text-sm{border:1px solid var(--line);border-radius:16px;padding:60px 24px;text-align:center;color:var(--text-2)}@media(max-width:640px){.report-card{padding:17px}}
+</style>
