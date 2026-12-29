@@ -65,11 +65,11 @@ watch([from, () => props.refreshKey], load, { immediate: true })
     </p>
     <p v-if="error" class="mt-3 text-[13px]" style="color: #ef4444">{{ error }}</p>
 
-    <div class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4" :style="{ opacity: loading ? 0.5 : 1 }">
+    <div class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4 studio-week-grid" :style="{ opacity: loading ? 0.5 : 1 }">
       <div
         v-for="date in days"
         :key="date"
-        class="rounded-xl p-3 text-[13px]"
+        class="rounded-xl p-4 text-[13px] studio-day"
         :style="{ border: `1px solid ${date === today() ? 'var(--accent-line)' : 'var(--line)'}` }"
       >
         <div class="font-semibold">{{ dayLabel(date) }}</div>
@@ -94,3 +94,7 @@ watch([from, () => props.refreshKey], load, { immediate: true })
     </div>
   </section>
 </template>
+
+<style scoped>
+.studio-day{min-height:128px;background:var(--bg-2)}.studio-day>div{font-size:15px}.studio-day>p{margin-top:14px}@media(min-width:1750px){.studio-week-grid{grid-template-columns:repeat(7,minmax(0,1fr))}}@media(max-width:640px){.studio-week-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.studio-day{min-height:95px}}
+</style>

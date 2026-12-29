@@ -10,7 +10,31 @@ defineProps({
   step: { type: [Number, String], default: undefined },
 })
 
-defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue'])
+function formatVnd(value) {
+  if (value === null || value === undefined || value === '') return ''
+  return String(Math.max(0, Math.trunc(Number(value) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+}
+function updateVnd(event) {
+  const input = event.target
+  const before = input.value.slice(0, input.selectionStart).replace(/\D/g, '').length
+  const digits = input.value.replace(/\D/g, '')
+  const value = digits === '' ? null : Number(digits)
+  if (value !== null && !Number.isSafeInteger(value)) {
+    input.value = formatVnd(input.dataset.lastValue || '')
+    return
+  }
+  const formatted = formatVnd(value)
+  input.value = formatted
+  input.dataset.lastValue = value ?? ''
+  let caret = 0, seen = 0
+  while (caret < formatted.length && seen < before) {
+    if (/\d/.test(formatted[caret])) seen++
+    caret++
+  }
+  input.setSelectionRange(caret, caret)
+  emit('update:modelValue', value)
+}
 </script>
 
 <template>
@@ -36,6 +60,13 @@ defineEmits(['update:modelValue'])
       :placeholder="placeholder"
       :value="modelValue"
       @input="$emit('update:modelValue', $event.target.value)"
+    />
+    <input
+      v-else-if="type === 'currency'"
+      class="input-field w-full rounded-xl px-4 py-2.5 text-sm"
+      type="text" inputmode="numeric" autocomplete="off"
+      :placeholder="placeholder" :value="formatVnd(modelValue)" :data-last-value="modelValue"
+      @input="updateVnd"
     />
     <input
       v-else

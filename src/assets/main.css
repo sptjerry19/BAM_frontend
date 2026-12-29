@@ -701,6 +701,14 @@ html.theme-light .hero-scrim {
   place-items: center;
   color: var(--accent);
   margin-bottom: 28px;
+  animation: intro-shuttle-flight 1s cubic-bezier(0.18, 0.72, 0.22, 1) both;
+}
+
+@keyframes intro-shuttle-flight {
+  0% { opacity: 0; transform: translate3d(-65vw, -30vh, 0) rotate(-52deg) scale(0.65); }
+  12% { opacity: 1; }
+  78% { opacity: 1; transform: translate3d(5px, -8px, 0) rotate(7deg) scale(1.03); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0) scale(1); }
 }
 
 .site-intro__mark-ring {
@@ -712,7 +720,8 @@ html.theme-light .hero-scrim {
   box-shadow:
     0 0 0 10px rgba(163, 230, 53, 0.04),
     0 0 48px rgba(163, 230, 53, 0.18);
-  animation: intro-ring 2.4s var(--ease-out) infinite;
+  opacity: 0;
+  animation: intro-ring 2.4s var(--ease-out) 0.9s infinite;
 }
 
 .site-intro__mark-svg {
@@ -736,7 +745,17 @@ html.theme-light .hero-scrim {
 
 .site-intro__letter {
   display: inline-block;
-  will-change: transform, opacity, filter;
+  animation: intro-letter-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--intro-letter-delay, 0s);
+}
+
+@keyframes intro-letter-in {
+  from { opacity: 0; transform: translate3d(0, 28px, 0); filter: blur(6px); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); filter: blur(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-intro__letter { animation: none; }
 }
 
 .site-intro__letter.is-accent {
@@ -791,7 +810,9 @@ html.theme-light .hero-scrim {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .site-intro__mark,
   .site-intro__mark-ring {
+    opacity: 1;
     animation: none;
   }
 }
@@ -1440,4 +1461,60 @@ select.input-field option {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* JBAM admin interaction layer: scoped to admin, no layout shift. */
+.admin-shell, .studio-review-motion {
+  --admin-motion-ease: cubic-bezier(.22,.75,.22,1);
+  --admin-hover-border: color-mix(in srgb, var(--text) 28%, var(--line));
+  --admin-hover-shadow: 0 12px 28px rgba(0,0,0,.13), 0 0 0 1px var(--admin-hover-border);
+}
+.admin-shell :is(button,a,input,select,textarea):focus-visible,
+.studio-review-motion :is(button,a,input,select,textarea):focus-visible {
+  outline: 2px solid var(--text); outline-offset: 3px;
+}
+.admin-shell :is(.btn-primary,.btn-ghost,.btn-text,.admin-chip,.admin-nav-link,.view-control,.edit-control,.delete-control,.product-delete,.report-action,.refresh-courts,.status-options button,.court-filters button,.image-picker,.detail-thumbs button),
+.studio-review-motion :is(.btn-primary,.btn-ghost,.btn-text) {
+  transition: translate .18s var(--admin-motion-ease), scale .18s var(--admin-motion-ease), background-color .18s, color .18s, border-color .18s, box-shadow .18s, opacity .18s, filter .18s;
+}
+.admin-shell :is(.court-card:not(.skeleton-card),.product-card,.member-card,.equipment-card,.report-card,.studio-stat,.analytics-dashboard .metric,.analytics-dashboard .panel) {
+  transition: translate .24s var(--admin-motion-ease), border-color .2s, box-shadow .24s, background-color .22s;
+}
+.admin-shell :is(.equipment-art img,.member-avatar,.news-list-cover,.category-list-cover) {
+  transition: scale .28s var(--admin-motion-ease), filter .2s;
+}
+.admin-shell :is(.input-field,.product-search) { transition: border-color .18s, box-shadow .18s, background-color .18s; }
+.admin-shell :is(.input-field:focus,.product-search:focus-within) {
+  border-color: var(--admin-hover-border); box-shadow: 0 0 0 3px var(--accent-soft);
+}
+@media (hover:hover) and (pointer:fine) {
+  .admin-shell :is(.court-card:not(.skeleton-card),.product-card,.member-card):hover {
+    translate: 0 -3px; border-color: var(--admin-hover-border); box-shadow: var(--admin-hover-shadow);
+  }
+  .admin-shell :is(.analytics-dashboard .metric,.analytics-dashboard .panel,.studio-stat,.equipment-card,.report-card):hover {
+    border-color: var(--admin-hover-border); box-shadow: 0 5px 18px rgba(0,0,0,.10);
+  }
+  .admin-shell :is(.member-card:hover .member-avatar,.equipment-card:hover .equipment-art img,.news-manager tr:hover .news-list-cover,.news-manager tr:hover .category-list-cover) { scale: 1.055; }
+  .admin-shell :is(.admin-row,.product-table tr,.news-manager tbody tr):hover { background-color: var(--bg-3); }
+  .admin-shell :is(.admin-nav-link:not(.router-link-active),.admin-chip:not(.is-active),.court-filters button:not(.selected),.btn-ghost,.status-options button:not(.selected),.image-picker,.refresh-courts):not(:disabled):hover {
+    color: var(--text); background-color: var(--bg-3); border-color: var(--admin-hover-border);
+  }
+  .admin-shell .admin-nav-link:not(.router-link-active):hover { translate: 3px 0; }
+  .admin-shell :is(.btn-primary,.view-control):not(:disabled):hover,
+  .studio-review-motion .btn-primary:not(:disabled):hover {
+    translate: 0 -1px; filter: brightness(.93); box-shadow: 0 5px 14px rgba(0,0,0,.18);
+  }
+  .admin-shell :is(.btn-ghost,.btn-text,.admin-chip,.edit-control,.report-action,.refresh-courts):not(:disabled):hover,
+  .studio-review-motion :is(.btn-ghost,.btn-text):not(:disabled):hover { translate: 0 -1px; }
+  .admin-shell :is(.delete-control,.product-delete):not(:disabled):hover {
+    background: rgba(217,107,117,.2); border-color: rgba(217,107,117,.65); color: #e67a83;
+  }
+  .admin-shell :is(.view-control,.product-view-label,.open-detail):hover { filter: brightness(1.1); }
+}
+.admin-shell :is(.btn-primary,.btn-ghost,.admin-chip,.view-control,.product-delete,.delete-control,.report-action,.status-options button):not(:disabled):active,
+.studio-review-motion :is(.btn-primary,.btn-ghost):not(:disabled):active { scale: .97; }
+.admin-shell :is(button,a)[aria-disabled="true"],.admin-shell button:disabled { cursor: not-allowed; }
+@media (prefers-reduced-motion:reduce) {
+  .admin-shell :is(.court-card,.product-card,.member-card,.equipment-card,.report-card,.studio-stat,.metric,.panel,.admin-row,.admin-nav-link,button,a,input,select,textarea,img),
+  .studio-review-motion :is(button,a,input,select,textarea) { transition: none !important; translate: none !important; scale: none !important; }
 }
